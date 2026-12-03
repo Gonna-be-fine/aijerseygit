@@ -275,7 +275,7 @@ class FabricEditor {
     }
 
     await this.restorePatternFills();
-    await this.restoreLogoClips();
+    await this.restoreObjectClips();
     this.canvas.renderAll();
     this.markTextureNeedsUpdate();
   }
@@ -307,7 +307,7 @@ class FabricEditor {
       obj.setCoords();
     });
 
-    await this.restoreLogoClips();
+    await this.restoreObjectClips();
     
     this.canvas.renderAll();
     this.markTextureNeedsUpdate();
@@ -678,7 +678,8 @@ class FabricEditor {
       this.canvas.getObjects().find((obj) => obj.id && (obj.id === panelId || obj.id.startsWith(panelId)));
   }
 
-  async restoreLogoClips() {
+  async restoreObjectClips() {
+    // Restore clips for every clipped Fabric object, not only Logo objects.
     for (const obj of this.canvas.getObjects()) {
       const panelId = obj.clippedPanelId || obj.clipPath?.id;
       if (!panelId) continue;
@@ -691,10 +692,16 @@ class FabricEditor {
         clipMask.absolutePositioned = true;
         obj.set({ clipPath: clipMask, clippedPanelId: panelId });
         obj.dirty = true;
+        obj.setCoords?.();
       } catch (error) {
-        console.error('Failed to restore logo clip:', error);
+        console.error('Failed to restore object clip:', error);
       }
     }
+  }
+
+  // Backward compatibility for existing callers that still use the old name.
+  async restoreLogoClips() {
+    return this.restoreObjectClips();
   }
 
   /**
