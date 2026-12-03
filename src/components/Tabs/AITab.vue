@@ -198,6 +198,84 @@
         <span>让 AI 专属设计师为您策划提案 · {{ aiPointCosts.design }} 积分</span>
       </button>
 
+      <!-- Concept proposals from the current backend workflow -->
+      <div
+        v-if="conceptResult?.concepts?.length && !isGenerating"
+        class="space-y-3"
+      >
+        <div class="flex items-center justify-between">
+          <div>
+            <h4 class="text-xs font-extrabold text-slate-800 dark:text-slate-100">AI 概念提案</h4>
+            <p class="text-[9px] text-slate-500 dark:text-slate-400 mt-1">{{ conceptResult.message }}</p>
+          </div>
+          <span class="text-[9px] px-2 py-1 rounded-md bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
+            {{ conceptResult.concepts.length }} 个方向
+          </span>
+        </div>
+
+        <div v-if="conceptResult.brief" class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 space-y-1">
+          <p class="text-[10px] font-bold text-slate-700 dark:text-slate-200">{{ conceptResult.brief.theme }}</p>
+          <p class="text-[9px] text-slate-500 dark:text-slate-400">{{ conceptResult.brief.audience }}</p>
+          <div v-if="conceptResult.brief.keywords?.length" class="flex flex-wrap gap-1 pt-1">
+            <span v-for="word in conceptResult.brief.keywords" :key="word" class="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 text-[8px] text-slate-500">{{ word }}</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3">
+          <article
+            v-for="(concept, index) in conceptResult.concepts"
+            :key="concept.id"
+            class="overflow-hidden rounded-xl border bg-white dark:bg-slate-950 transition-all"
+            :class="selectedConcept?.id === concept.id ? 'border-indigo-500 ring-2 ring-indigo-500/20' : 'border-slate-200 dark:border-slate-800'"
+          >
+            <img
+              v-if="concept.imageUrl"
+              :src="concept.imageUrl"
+              :alt="concept.name || 'AI 球衣概念图'"
+              class="w-full aspect-[3/2] object-contain bg-slate-100 dark:bg-slate-900"
+            />
+            <div class="p-3 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100">{{ index + 1 }}. {{ concept.name }}</p>
+                  <p class="text-[9px] text-indigo-600 dark:text-indigo-400 mt-0.5">{{ concept.designDirection }}</p>
+                </div>
+                <span v-if="selectedConcept?.id === concept.id" class="shrink-0 text-[8px] font-bold text-emerald-600">已选择</span>
+              </div>
+              <p class="text-[9px] leading-relaxed text-slate-600 dark:text-slate-400">{{ concept.designPhilosophy || concept.visualFocalPoint }}</p>
+              <div v-if="concept.palette?.length" class="flex flex-wrap gap-2">
+                <div v-for="color in concept.palette" :key="color.hex + color.name" class="flex items-center gap-1 text-[8px] text-slate-500">
+                  <span class="w-3 h-3 rounded-full border border-slate-200" :style="{ backgroundColor: color.hex }"></span>
+                  {{ color.name }} {{ color.hex }}
+                </div>
+              </div>
+              <div v-if="concept.panelIdeas?.length" class="space-y-1">
+                <p class="text-[8px] font-bold text-slate-400">版片 / 结构构想</p>
+                <ul class="list-disc pl-4 text-[8px] text-slate-500 space-y-0.5">
+                  <li v-for="idea in concept.panelIdeas" :key="idea">{{ idea }}</li>
+                </ul>
+              </div>
+              <button
+                type="button"
+                @click="selectDesignConcept(concept)"
+                :disabled="isSelectingConcept"
+                class="w-full py-2 rounded-lg text-[10px] font-bold transition-all disabled:opacity-50"
+                :class="selectedConcept?.id === concept.id ? 'bg-emerald-600 text-white' : 'bg-indigo-600 hover:bg-indigo-500 text-white'"
+              >
+                {{ isSelectingConcept && selectedConcept?.id === concept.id ? '正在提交选择...' : selectedConcept?.id === concept.id ? '已选择此方案' : '选择这个设计方向' }}
+              </button>
+            </div>
+          </article>
+        </div>
+
+        <div v-if="selectedConcept" class="p-3 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20">
+          <p class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">方案选择已同步到后端</p>
+          <p class="text-[9px] text-slate-600 dark:text-slate-400 mt-1">
+            当前后端选择接口只负责记录所选概念，最终可编辑设计数据生成接口尚未接入。此阶段先验证概念图、会话 ID 和方案选择链路。
+          </p>
+        </div>
+      </div>
+
       <!-- Design Outputs / Interactive Sketchbook -->
       <div 
         v-if="aiDesignResult && !isGenerating" 
@@ -1002,6 +1080,9 @@ const isSuitProduct = computed(() => {
 });
 
 const aiDesignResult = ref(null);
+const conceptResult = ref(null);
+const selectedConcept = ref(null);
+const isSelectingConcept = ref(false);
 const localLibraryMatches = ref([]);
 const generatedBadgeImage = ref(null);
 
@@ -1617,39 +1698,79 @@ const triggerAIGeneration = async () => {
 
   isGenerating.value = true;
   aiDesignResult.value = null;
+  conceptResult.value = null;
+  selectedConcept.value = null;
   localLibraryMatches.value = [];
   generatedBadgeImage.value = null;
 
   try {
-    currentLoadingStep.value = '正在校验登录状态与积分余额...';
+    currentLoadingStep.value = '正在分析需求并生成三套差异化设计概念...';
     const aiResponse = await post('/ai/design', {
-      prompt: userPrompt.value,
-      generateCustomDecal: generateCustomDecal.value,
-      productType: currentProductType.value,
+      workflow: 'concept',
+      prompt: userPrompt.value.trim(),
+      productType: currentProductType.value || 'basketball',
       primaryText: activeTeamName.value || undefined,
       availableColorParts: availableColorParts.value,
       currentColors: currentColors.value,
       availablePatterns: availablePatterns.value,
+    }, {
+      timeout: 300000,
     });
 
     syncPointsBalance(aiResponse.pointsBalance);
-    aiDesignResult.value = aiResponse.result;
+    if (aiResponse.result?.status !== 'concepts_ready' || !Array.isArray(aiResponse.result.concepts)) {
+      throw new Error('后端返回的数据不是有效的概念方案结果，请检查 /ai/design 的响应。');
+    }
 
-    const primaryBadgeDecal =
-      aiResponse.result?.decals?.find(d => d.role === 'primary_badge') ||
-      aiResponse.result?.decals?.[0];
-    if (primaryBadgeDecal?.localMatches) {
-      localLibraryMatches.value = primaryBadgeDecal.localMatches;
-    }
-    if (aiResponse.result?.generatedBadgeImage) {
-      generatedBadgeImage.value = aiResponse.result.generatedBadgeImage;
-    }
-    toast.success(`AI 设计方案已生成，消耗 ${aiResponse.costPoints} 积分`);
+    conceptResult.value = aiResponse.result;
+    toast.success(
+      aiResponse.costPoints > 0
+        ? `已生成 ${aiResponse.result.concepts.length} 套设计概念，消耗 ${aiResponse.costPoints} 积分`
+        : '已恢复此前生成的设计概念'
+    );
   } catch (error) {
-    console.error('AI Generation Failed:', error);
-    handleAIRequestError(error, 'AI 方案策划遇到一点小麻烦，请稍后重试。');
+    console.error('AI concept generation failed:', error);
+    handleAIRequestError(error, 'AI 概念方案生成失败，请稍后重试。');
   } finally {
     isGenerating.value = false;
+  }
+};
+
+const selectDesignConcept = async (concept) => {
+  if (!concept?.id || !conceptResult.value?.conversationId || isSelectingConcept.value) return;
+  if (!requireLoginForAI()) return;
+
+  isSelectingConcept.value = true;
+  currentLoadingStep.value = '正在将方案选择同步到设计会话...';
+  try {
+    const aiResponse = await post('/ai/design', {
+      workflow: 'concept',
+      prompt: userPrompt.value.trim(),
+      productType: currentProductType.value || 'basketball',
+      conversationId: conceptResult.value.conversationId,
+      selectedConceptId: concept.id,
+    }, {
+      timeout: 120000,
+    });
+
+    syncPointsBalance(aiResponse.pointsBalance);
+    if (aiResponse.result?.status !== 'concept_selected' || aiResponse.result?.selectedConceptId !== concept.id) {
+      throw new Error('后端未确认该概念方案，请检查接口响应。');
+    }
+
+    selectedConcept.value = concept;
+    conceptResult.value = {
+      ...conceptResult.value,
+      selectedConceptId: concept.id,
+      message: aiResponse.result.message || '已选择设计方向。',
+    };
+    toast.success('已成功选择该设计概念');
+  } catch (error) {
+    console.error('AI concept selection failed:', error);
+    handleAIRequestError(error, '提交概念方案失败，请重试。');
+  } finally {
+    isSelectingConcept.value = false;
+    currentLoadingStep.value = '';
   }
 };
 
