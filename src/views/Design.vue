@@ -551,6 +551,7 @@
               :world="worldInstance || {}"
               @selectElement="selectElement"
               @uploadLogo="uploadLogo"
+              @save-history="saveHistoryState"
               @removeLogo="removeLogo"
               @changeLogoColor="changeLogoColor"
               @toggleLogoBackgroundRemoval="toggleLogoBackgroundRemoval"
