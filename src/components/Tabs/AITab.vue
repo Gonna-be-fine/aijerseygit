@@ -1835,6 +1835,7 @@ const applyDesignToJersey = async () => {
 
   editor.canvas.requestRenderAll();
   editor.markTextureNeedsUpdate();
+  emit('save-history', '应用 AI 设计方案');
 
   toast.success('🎉 AI 专属设计师成套定制方案全幅合构，已成功应用至样衣！');
 };
