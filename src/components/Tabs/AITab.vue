@@ -1811,6 +1811,29 @@ const applyDesignToJersey = async () => {
     }
   }
 
+  // 8. Semantic region layers (first supported region: COLLAR).
+  // The backend only describes layer parameters; FabricEditor owns geometry and clipping.
+  if (Array.isArray(result.regionLayers) && result.regionLayers.length) {
+    if (typeof editor.addRegionLayers !== 'function') {
+      throw new Error('当前 FabricEditor 未提供 addRegionLayers，无法应用区域图层。');
+    }
+
+    for (const regionPlan of result.regionLayers) {
+      if (regionPlan?.regionId !== 'COLLAR') {
+        console.warn('Skipped unsupported AI design region:', regionPlan?.regionId);
+        continue;
+      }
+
+      const prefix = `ai-region-${regionPlan.regionId.toLowerCase()}-`;
+      editor.canvas.getObjects()
+        .filter((object) => typeof object.id === 'string' && object.id.startsWith(prefix))
+        .forEach((object) => editor.canvas.remove(object));
+
+      await editor.addRegionLayers(regionPlan.regionId, regionPlan.layers || []);
+    }
+  }
+
+  editor.canvas.requestRenderAll();
   editor.markTextureNeedsUpdate();
 
   toast.success('🎉 AI 专属设计师成套定制方案全幅合构，已成功应用至样衣！');
