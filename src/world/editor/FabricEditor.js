@@ -705,6 +705,78 @@ class FabricEditor {
   }
 
   /**
+   * 基于模板板片创建多层区域色块。
+   *
+   * 每一层复用模板板片的真实几何，按中心缩放并裁切回原板片。
+   * layers 按 scale 从大到小绘制，后绘制的小层自然位于上层。
+   */
+  async addRegionLayers(regionId, layers = []) {
+    const panel = this.findPanelById(regionId);
+    if (!panel) {
+      console.warn('addRegionLayers: region not found', regionId);
+      return [];
+    }
+    if (!Array.isArray(layers) || layers.length === 0) return [];
+
+    const seen = new Set();
+    for (const layer of layers) {
+      if (
+        !layer ||
+        typeof layer.id !== 'string' ||
+        !/^[a-z0-9_-]{1,40}$/.test(layer.id) ||
+        seen.has(layer.id) ||
+        !/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(layer.fill || '') ||
+        typeof layer.scale !== 'number' ||
+        !Number.isFinite(layer.scale) ||
+        layer.scale < 0.55 ||
+        layer.scale > 1
+      ) {
+        throw new Error(`Invalid region layer for "${regionId}".`);
+      }
+      seen.add(layer.id);
+    }
+
+    const center = panel.getCenterPoint();
+    const created = [];
+    const orderedLayers = [...layers].sort((a, b) => b.scale - a.scale);
+
+    for (const layer of orderedLayers) {
+      const objectId = `ai-region-${regionId.toLowerCase()}-${layer.id}`;
+      const existing = this.canvas.getObjectById(objectId);
+      if (existing) this.canvas.remove(existing);
+
+      const shape = await panel.clone();
+      shape.set({
+        id: objectId,
+        fill: layer.fill,
+        left: center.x,
+        top: center.y,
+        originX: 'center',
+        originY: 'center',
+        scaleX: (panel.scaleX || 1) * layer.scale,
+        scaleY: (panel.scaleY || 1) * layer.scale,
+        selectable: true,
+        evented: true,
+      });
+      shape.setCoords?.();
+      this.canvas.add(shape);
+
+      const clipped = await this.setObjectClipPanel(objectId, regionId, {
+        moveAbovePanel: false,
+      });
+      if (!clipped) {
+        this.canvas.remove(shape);
+        throw new Error(`Failed to clip region layer "${objectId}".`);
+      }
+      created.push(shape);
+    }
+
+    this.canvas.requestRenderAll();
+    this.markTextureNeedsUpdate();
+    return created;
+  }
+
+  /**
    * 将任意 Fabric 对象裁切到指定板片。
    *
    * objectId: 要被裁切的对象 ID（Logo、AI 生成的图案/色块等）
