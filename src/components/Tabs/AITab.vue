@@ -262,7 +262,7 @@
                 class="w-full py-2 rounded-lg text-[10px] font-bold transition-all disabled:opacity-50"
                 :class="selectedConcept?.id === concept.id ? 'bg-emerald-600 text-white' : 'bg-indigo-600 hover:bg-indigo-500 text-white'"
               >
-                {{ isSelectingConcept && selectedConcept?.id === concept.id ? '正在提交选择...' : selectedConcept?.id === concept.id ? '已选择此方案' : '选择这个设计方向' }}
+                {{ selectingConceptId === concept.id ? '正在提交选择...' : selectedConcept?.id === concept.id ? '已选择此方案' : '选择这个设计方向' }}
               </button>
             </div>
           </article>
@@ -1082,6 +1082,7 @@ const isSuitProduct = computed(() => {
 const aiDesignResult = ref(null);
 const conceptResult = ref(null);
 const selectedConcept = ref(null);
+const selectingConceptId = ref(null);
 const isSelectingConcept = ref(false);
 const localLibraryMatches = ref([]);
 const generatedBadgeImage = ref(null);
@@ -1741,6 +1742,7 @@ const selectDesignConcept = async (concept) => {
   if (!requireLoginForAI()) return;
 
   isSelectingConcept.value = true;
+  selectingConceptId.value = concept.id;
   currentLoadingStep.value = '正在将方案选择同步到设计会话...';
   try {
     const aiResponse = await post('/ai/design', {
@@ -1770,6 +1772,7 @@ const selectDesignConcept = async (concept) => {
     handleAIRequestError(error, '提交概念方案失败，请重试。');
   } finally {
     isSelectingConcept.value = false;
+    selectingConceptId.value = null;
     currentLoadingStep.value = '';
   }
 };
