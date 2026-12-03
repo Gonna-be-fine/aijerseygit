@@ -1713,7 +1713,6 @@ const triggerAIGeneration = async () => {
       primaryText: activeTeamName.value || undefined,
       availableColorParts: availableColorParts.value,
       currentColors: currentColors.value,
-      availablePatterns: availablePatterns.value,
     }, {
       timeout: 300000,
     });
