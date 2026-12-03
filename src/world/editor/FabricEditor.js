@@ -697,17 +697,24 @@ class FabricEditor {
     }
   }
 
-  async setLogoClipPanel(logoId, panelId) {
-    const logo = this.canvas.getObjectById(logoId);
-    if (!logo) {
-      console.warn('setLogoClipPanel: logo not found', logoId);
+  /**
+   * 将任意 Fabric 对象裁切到指定板片。
+   *
+   * objectId: 要被裁切的对象 ID（Logo、AI 生成的图案/色块等）
+   * panelId: 作为裁切边界的模板板片 ID
+   * options.moveAbovePanel: 是否将对象移动到板片上方，默认 true
+   */
+  async setObjectClipPanel(objectId, panelId, options = {}) {
+    const target = this.canvas.getObjectById(objectId);
+    if (!target) {
+      console.warn('setObjectClipPanel: object not found', objectId);
       return false;
     }
 
     if (!panelId) {
-      logo.set({ clipPath: null, clippedPanelId: '' });
-      logo.dirty = true;
-      logo.setCoords();
+      target.set({ clipPath: null, clippedPanelId: '' });
+      target.dirty = true;
+      target.setCoords?.();
       this.canvas.requestRenderAll();
       this.markTextureNeedsUpdate();
       return true;
@@ -715,26 +722,35 @@ class FabricEditor {
 
     const panel = this.findPanelById(panelId);
     if (!panel) {
-      console.warn('setLogoClipPanel: panel not found', panelId);
+      console.warn('setObjectClipPanel: panel not found', panelId);
       return false;
     }
 
     const clipMask = await panel.clone();
     clipMask.absolutePositioned = true;
-    logo.set({ clipPath: clipMask, clippedPanelId: panelId });
-    logo.dirty = true;
-    logo.setCoords();
+    target.set({ clipPath: clipMask, clippedPanelId: panelId });
+    target.dirty = true;
+    target.setCoords?.();
 
-    // 智能层叠：自动将该 Logo 放置在目标宿主板片的正上方（panelIndex + 1）
-    // 避免 Logo 遮挡位于上层的领口、袖口、包边（COLOUR_PRIMARY/SECONDARY）或相邻板片
-    const panelIndex = this.canvas.getObjects().indexOf(panel);
-    if (panelIndex !== -1 && typeof this.canvas.moveObjectTo === 'function') {
-      this.canvas.moveObjectTo(logo, panelIndex + 1);
+    // 默认将图层放在宿主板片上方；调用方可关闭以保留当前层级。
+    const moveAbovePanel = options.moveAbovePanel !== false;
+    if (moveAbovePanel) {
+      const panelIndex = this.canvas.getObjects().indexOf(panel);
+      if (panelIndex !== -1 && typeof this.canvas.moveObjectTo === 'function') {
+        this.canvas.moveObjectTo(target, panelIndex + 1);
+      }
     }
 
     this.canvas.requestRenderAll();
     this.markTextureNeedsUpdate();
     return true;
+  }
+
+  // 兼容旧调用：Logo 仍沿用原有的“裁切后紧贴板片上方”行为。
+  async setLogoClipPanel(logoId, panelId) {
+    return this.setObjectClipPanel(logoId, panelId, {
+      moveAbovePanel: true,
+    });
   }
 
   async fitLogoToPanel(logoId, panelId) {
