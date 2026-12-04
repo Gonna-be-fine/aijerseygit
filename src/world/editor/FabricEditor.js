@@ -777,6 +777,78 @@ class FabricEditor {
   }
 
   /**
+   * 在真实语义板片的 bounding box 内创建可编辑多边形色块，
+   * 并使用模板板片的原始 Path 作为绝对裁剪边界。
+   * points 使用 0..1 归一化坐标，避免 AI 直接输出画布像素。
+   */
+  async addPanelOverlays(overlays = []) {
+    if (!Array.isArray(overlays) || overlays.length === 0) return [];
+
+    const created = [];
+    for (const overlay of overlays) {
+      if (
+        !overlay ||
+        typeof overlay.id !== 'string' ||
+        !/^[a-z0-9_-]{1,40}$/.test(overlay.id) ||
+        !['FRONT_BODY', 'BACK_BODY'].includes(overlay.regionId) ||
+        !/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(overlay.fill || '') ||
+        !Array.isArray(overlay.points) ||
+        overlay.points.length < 3 ||
+        overlay.points.length > 12 ||
+        overlay.points.some((point) =>
+          !Number.isFinite(point?.x) ||
+          !Number.isFinite(point?.y) ||
+          point.x < 0 || point.x > 1 ||
+          point.y < 0 || point.y > 1
+        )
+      ) {
+        throw new Error('Invalid AI panel overlay payload.');
+      }
+
+      const panel = this.findPanelById(overlay.regionId);
+      if (!panel) {
+        console.warn('addPanelOverlays: region not found', overlay.regionId);
+        continue;
+      }
+
+      const rect = panel.getBoundingRect();
+      const points = overlay.points.map((point) => ({
+        x: rect.left + point.x * rect.width,
+        y: rect.top + point.y * rect.height,
+      }));
+      const objectId = `ai-panel-${overlay.regionId.toLowerCase()}-${overlay.id}`;
+      const existing = this.canvas.getObjectById(objectId);
+      if (existing) this.canvas.remove(existing);
+
+      const shape = new fabric.Polygon(points, {
+        id: objectId,
+        fill: overlay.fill,
+        stroke: null,
+        objectCaching: false,
+        selectable: true,
+        evented: true,
+        perPixelTargetFind: true,
+      });
+      shape.set({ clippedPanelId: overlay.regionId });
+      shape.setCoords?.();
+      this.canvas.add(shape);
+
+      const clipped = await this.setObjectClipPanel(objectId, overlay.regionId, {
+        moveAbovePanel: false,
+      });
+      if (!clipped) {
+        this.canvas.remove(shape);
+        throw new Error(`Failed to clip panel overlay "${objectId}".`);
+      }
+      created.push(shape);
+    }
+
+    this.canvas.requestRenderAll();
+    this.markTextureNeedsUpdate();
+    return created;
+  }
+
+  /**
    * 将任意 Fabric 对象裁切到指定板片。
    *
    * objectId: 要被裁切的对象 ID（Logo、AI 生成的图案/色块等）
