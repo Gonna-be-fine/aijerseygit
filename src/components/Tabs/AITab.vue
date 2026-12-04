@@ -262,16 +262,18 @@
                 class="w-full py-2 rounded-lg text-[10px] font-bold transition-all disabled:opacity-50"
                 :class="selectedConcept?.id === concept.id ? 'bg-emerald-600 text-white' : 'bg-indigo-600 hover:bg-indigo-500 text-white'"
               >
-                {{ selectingConceptId === concept.id ? '正在提交选择...' : selectedConcept?.id === concept.id ? '已选择此方案' : '选择这个设计方向' }}
+                {{ selectingConceptId === concept.id ? '正在生成可编辑设计...' : selectedConcept?.id === concept.id && aiDesignResult ? '已生成设计数据' : selectedConcept?.id === concept.id ? '已选择此方案' : '选择并生成设计' }}
               </button>
             </div>
           </article>
         </div>
 
         <div v-if="selectedConcept" class="p-3 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20">
-          <p class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">方案选择已同步到后端</p>
+          <p class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+            {{ aiDesignResult ? '已生成最终可编辑设计数据' : '正在使用所选概念生成最终设计' }}
+          </p>
           <p class="text-[9px] text-slate-600 dark:text-slate-400 mt-1">
-            当前后端选择接口只负责记录所选概念，最终可编辑设计数据生成接口尚未接入。此阶段先验证概念图、会话 ID 和方案选择链路。
+            {{ aiDesignResult ? '设计数据已就绪，可在下方查看配色、文字、徽章和图案方案，再一键应用到当前球衣。' : 'Agent 正在读取球衣模板的真实区域，并将概念转换为编辑器可识别的设计元素。' }}
           </p>
         </div>
       </div>
@@ -1742,33 +1744,49 @@ const selectDesignConcept = async (concept) => {
 
   isSelectingConcept.value = true;
   selectingConceptId.value = concept.id;
-  currentLoadingStep.value = '正在将方案选择同步到设计会话...';
+  aiDesignResult.value = null;
+  generatedBadgeImage.value = null;
+  currentLoadingStep.value = '正在根据所选概念生成最终可编辑设计数据...';
+
   try {
     const aiResponse = await post('/ai/design', {
       workflow: 'concept',
       prompt: userPrompt.value.trim(),
       productType: currentProductType.value || 'basketball',
+      primaryText: activeTeamName.value || undefined,
       conversationId: conceptResult.value.conversationId,
       selectedConceptId: concept.id,
+      availableColorParts: availableColorParts.value,
+      currentColors: currentColors.value,
+      availablePatterns: availablePatterns.value,
+      generateCustomDecal: generateCustomDecal.value,
     }, {
-      timeout: 120000,
+      timeout: 300000,
     });
 
     syncPointsBalance(aiResponse.pointsBalance);
-    if (aiResponse.result?.status !== 'concept_selected' || aiResponse.result?.selectedConceptId !== concept.id) {
-      throw new Error('后端未确认该概念方案，请检查接口响应。');
+    if (
+      aiResponse.result?.status !== 'design_ready' ||
+      aiResponse.result?.selectedConceptId !== concept.id ||
+      !aiResponse.result?.design
+    ) {
+      throw new Error('后端未返回该概念对应的最终可编辑设计数据，请检查接口响应。');
     }
 
     selectedConcept.value = concept;
+    aiDesignResult.value = aiResponse.result.design;
+    generatedBadgeImage.value = aiResponse.result.design.generatedBadgeImage || null;
+    localLibraryMatches.value = aiResponse.result.design.decals
+      ?.flatMap((decal) => decal.localMatches || []) || [];
     conceptResult.value = {
       ...conceptResult.value,
       selectedConceptId: concept.id,
-      message: aiResponse.result.message || '已选择设计方向。',
+      message: aiResponse.result.message || '已将所选概念转换为可编辑设计。',
     };
-    toast.success('已成功选择该设计概念');
+    toast.success('已生成最终可编辑设计数据，可以预览并应用到球衣');
   } catch (error) {
-    console.error('AI concept selection failed:', error);
-    handleAIRequestError(error, '提交概念方案失败，请重试。');
+    console.error('AI concept-to-design generation failed:', error);
+    handleAIRequestError(error, '将概念转换为可编辑设计失败，请重试。');
   } finally {
     isSelectingConcept.value = false;
     selectingConceptId.value = null;
