@@ -1967,10 +1967,7 @@ const applyDesignToJersey = async () => {
     }
 
     await editor.addPanelOverlays(result.panelOverlays);
-    props.currentRenderData.panelOverlays = [
-      ...(props.currentRenderData.panelOverlays || []),
-      ...result.panelOverlays,
-    ];
+    props.currentRenderData.panelOverlays = [...result.panelOverlays];
   }
 
   // 9. Semantic region layers (first supported region: COLLAR).
