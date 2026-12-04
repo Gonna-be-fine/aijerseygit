@@ -1629,12 +1629,20 @@ const applySingleText = (txt) => {
     return;
   }
 
-  const W = editor.canvas.getWidth() || 720;
-  const H = editor.canvas.getHeight() || 720;
+  const targetRegion = txt.targetRegion || (
+    ['PLAYER_NAME', 'NUMBER_BACK'].includes(txt.targetPathId) ? 'BACK_BODY' : 'FRONT_BODY'
+  );
+  const bodyPanel = editor.findPanelById?.(targetRegion);
+  if (!bodyPanel) {
+    toast.error(`找不到文字目标板片：${targetRegion}`);
+    return;
+  }
 
-  const leftRatio = txt.leftRatio !== undefined ? txt.leftRatio : 0.5;
-  const topRatio = txt.topRatio !== undefined ? txt.topRatio : 0.65;
-
+  const bodyRect = bodyPanel.getBoundingRect();
+  const x = Number.isFinite(txt.x) ? txt.x : 0.5;
+  const y = Number.isFinite(txt.y)
+    ? txt.y
+    : (txt.targetPathId === 'TEAM_NAME' || txt.targetPathId === 'PLAYER_NAME' ? 0.34 : 0.62);
   const textOptions = {
     ...DEFAULT_TXT_ITEM,
     text: txt.text,
@@ -1643,19 +1651,17 @@ const applySingleText = (txt) => {
     fontSize: txt.fontSize || 42,
     isCurved: txt.isCurved || false,
     curveValue: txt.curveValue || 45,
-    left: W * leftRatio,
-    top: H * topRatio
+    left: bodyRect.left + bodyRect.width * x,
+    top: bodyRect.top + bodyRect.height * y,
   };
 
   const newText = editor._addText(textOptions);
   if (newText) {
     textOptions.id = newText.id;
-    // Remove duplicates if same spelling to keep canvas neat!
     props.currentRenderData.texts = props.currentRenderData.texts.filter(t => t.text !== txt.text);
     props.currentRenderData.texts.unshift(textOptions);
-    
     editor.markTextureNeedsUpdate();
-    toast.success(`已在绝对坐标 [${leftRatio.toFixed(2)}, ${topRatio.toFixed(2)}] 投放定制字图 "${txt.text}"`);
+    toast.success(`已根据 ${targetRegion} 板片位置放置文字 "${txt.text}"`);
   }
 };
 
@@ -1935,11 +1941,23 @@ const applyDesignToJersey = async () => {
     }
   }
 
-  // 6. Texts
+  // 6. Texts: position relative to the actual FRONT_BODY/BACK_BODY panel bounds.
   if (result.texts && result.texts.length) {
-    result.texts.forEach((txt) => {
-      const leftRatio = txt.leftRatio !== undefined ? txt.leftRatio : 0.5;
-      const topRatio = txt.topRatio !== undefined ? txt.topRatio : 0.7;
+    for (const txt of result.texts) {
+      const targetRegion = txt.targetRegion || (
+        ['PLAYER_NAME', 'NUMBER_BACK'].includes(txt.targetPathId) ? 'BACK_BODY' : 'FRONT_BODY'
+      );
+      const bodyPanel = editor.findPanelById?.(targetRegion);
+      if (!bodyPanel) {
+        console.warn('Skipped AI text because its body panel was not found:', targetRegion, txt);
+        continue;
+      }
+
+      const bodyRect = bodyPanel.getBoundingRect();
+      const x = Number.isFinite(txt.x) ? txt.x : 0.5;
+      const y = Number.isFinite(txt.y)
+        ? txt.y
+        : (txt.targetPathId === 'TEAM_NAME' || txt.targetPathId === 'PLAYER_NAME' ? 0.34 : 0.62);
       const textOptions = {
         ...DEFAULT_TXT_ITEM,
         text: txt.text,
@@ -1948,8 +1966,8 @@ const applyDesignToJersey = async () => {
         fontSize: txt.fontSize || 40,
         isCurved: txt.isCurved || false,
         curveValue: txt.curveValue || 50,
-        left: W * leftRatio,
-        top: H * topRatio
+        left: bodyRect.left + bodyRect.width * x,
+        top: bodyRect.top + bodyRect.height * y,
       };
 
       const newText = editor._addText(textOptions);
@@ -1957,7 +1975,7 @@ const applyDesignToJersey = async () => {
         textOptions.id = newText.id;
         props.currentRenderData.texts.unshift(textOptions);
       }
-    });
+    }
   }
 
   // 7. Decals Placement
