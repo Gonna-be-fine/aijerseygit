@@ -1953,7 +1953,27 @@ const applyDesignToJersey = async () => {
     }
   }
 
-  // 8. Semantic region layers (first supported region: COLLAR).
+  // 8. Large non-repeating color blocks (diagonal sashes, chevrons, etc.).
+  if (Array.isArray(result.panelOverlays) && result.panelOverlays.length) {
+    if (typeof editor.addPanelOverlays !== 'function') {
+      throw new Error('当前 FabricEditor 未提供 addPanelOverlays，无法应用大面积色块。');
+    }
+
+    for (const regionId of ['FRONT_BODY', 'BACK_BODY']) {
+      const prefix = `ai-panel-${regionId.toLowerCase()}-`;
+      editor.canvas.getObjects()
+        .filter((object) => typeof object.id === 'string' && object.id.startsWith(prefix))
+        .forEach((object) => editor.canvas.remove(object));
+    }
+
+    await editor.addPanelOverlays(result.panelOverlays);
+    props.currentRenderData.panelOverlays = [
+      ...(props.currentRenderData.panelOverlays || []),
+      ...result.panelOverlays,
+    ];
+  }
+
+  // 9. Semantic region layers (first supported region: COLLAR).
   // The backend only describes layer parameters; FabricEditor owns geometry and clipping.
   if (Array.isArray(result.regionLayers) && result.regionLayers.length) {
     if (typeof editor.addRegionLayers !== 'function') {
