@@ -1753,7 +1753,7 @@ const selectDesignConcept = async (concept) => {
     const aiResponse = await post('/ai/design', {
       workflow: 'concept',
       prompt: userPrompt.value.trim(),
-      productType: currentProductType.value || 'basketball',
+      productType: 'jersey',
       primaryText: activeTeamName.value || undefined,
       conversationId: conceptResult.value.conversationId,
       selectedConceptId: concept.id,
