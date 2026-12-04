@@ -1048,6 +1048,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { useUserStore } from '../../stores/userStore';
 import { PatternPresets } from '../../configs/patterns';
 import { makeWhiteBackgroundTransparent } from '../../utils/removeBackground';
+import { normalizeJerseyDesignDocument } from '../../world/editor/JerseyDesignDocument';
 
 const props = defineProps({
   currentRenderData: Object,
@@ -1082,6 +1083,7 @@ const isSuitProduct = computed(() => {
 });
 
 const aiDesignResult = ref(null);
+const aiDesignDocument = ref(null);
 const conceptResult = ref(null);
 const selectedConcept = ref(null);
 const selectingConceptId = ref(null);
@@ -1746,6 +1748,7 @@ const selectDesignConcept = async (concept) => {
   selectingConceptId.value = concept.id;
   selectedConcept.value = concept;
   aiDesignResult.value = null;
+  aiDesignDocument.value = null;
   generatedBadgeImage.value = null;
   currentLoadingStep.value = '正在根据所选概念生成最终可编辑设计数据...';
 
@@ -1769,13 +1772,24 @@ const selectDesignConcept = async (concept) => {
     if (
       aiResponse.result?.status !== 'design_ready' ||
       aiResponse.result?.selectedConceptId !== concept.id ||
-      !aiResponse.result?.design
+      !aiResponse.result?.designDocument
     ) {
-      throw new Error('后端未返回该概念对应的最终可编辑设计数据，请检查接口响应。');
+      throw new Error('后端未返回标准设计文档 designDocument，请检查接口响应。');
     }
 
+    const designDocument = normalizeJerseyDesignDocument(
+      aiResponse.result.designDocument,
+      aiResponse.result.design,
+    );
+
     selectedConcept.value = concept;
-    aiDesignResult.value = aiResponse.result.design;
+    aiDesignDocument.value = designDocument;
+    // Keep the legacy result temporarily for non-layer metadata such as generated assets.
+    aiDesignResult.value = {
+      ...aiResponse.result.design,
+      ...designDocument.layers,
+      jerseyColors: designDocument.layers.colorControls,
+    };
     generatedBadgeImage.value = aiResponse.result.design.generatedBadgeImage || null;
     localLibraryMatches.value = aiResponse.result.design.decals
       ?.flatMap((decal) => decal.localMatches || []) || [];
@@ -1801,7 +1815,17 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 const applyDesignToJersey = async () => {
   if (!aiDesignResult.value) return;
 
-  const result = aiDesignResult.value;
+  const result = aiDesignDocument.value
+    ? {
+        ...aiDesignResult.value,
+        ...aiDesignDocument.value.layers,
+        jerseyColors: aiDesignDocument.value.layers.colorControls,
+      }
+    : aiDesignResult.value;
+  if (!result) {
+    toast.error('设计文档尚未准备好，请重新选择概念方案。');
+    return;
+  }
   const editor = props.world.getSvgEditorByType(props.modelType);
   if (!editor) {
     toast.error('找不到对应的服装编辑器。');
