@@ -1942,39 +1942,95 @@ const applyDesignToJersey = async () => {
   }
 
   // 7. Decals Placement
-  if (result.decals && result.decals.length) {
+  console.info('[AI Design] Applying decals:', {
+    count: result.decals?.length || 0,
+    generatedBadgeImageAvailable: Boolean(generatedBadgeImage.value),
+  });
+  if (Array.isArray(result.decals) && result.decals.length) {
     for (const decal of result.decals) {
       const leftRatio = decal.leftRatio !== undefined ? decal.leftRatio : 0.5;
       const topRatio = decal.topRatio !== undefined ? decal.topRatio : 0.5;
       const scaleVal = decal.scale !== undefined ? decal.scale : 0.6;
 
       let src = null;
+      let sourceType = 'none';
       if (decal.role === 'primary_badge' && generatedBadgeImage.value) {
         src = generatedBadgeImage.value;
-      } else if (decal.localMatches && decal.localMatches.length > 0) {
+        sourceType = 'generatedBadgeImage';
+      } else if (decal.localMatches?.[0]?.svgUrl) {
         src = decal.localMatches[0].svgUrl;
+        sourceType = 'localMatches';
       }
 
-      if (src) {
-        try {
-          const imgObj = await editor.addLogo(src, {
-            left: W * leftRatio,
-            top: H * topRatio
+      if (!src) {
+        console.warn('[AI Design] Skipped decal: no usable image source.', {
+          role: decal.role,
+          targetSlotId: decal.targetSlotId,
+          hasGeneratedBadgeImage: Boolean(generatedBadgeImage.value),
+          localMatchCount: decal.localMatches?.length || 0,
+          decal,
+        });
+        continue;
+      }
+
+      try {
+        const imgObj = await editor.addLogo(src, {
+          left: W * leftRatio,
+          top: H * topRatio,
+        });
+        if (!imgObj) {
+          console.warn('[AI Design] addLogo returned no object for decal:', {
+            role: decal.role,
+            targetSlotId: decal.targetSlotId,
+            sourceType,
           });
-          if (imgObj) {
-            imgObj.set({
-              scaleX: imgObj.scaleX * scaleVal,
-              scaleY: imgObj.scaleY * scaleVal,
-            });
-            // 10. Texts: position relative to the actual FRONT_BODY/BACK_BODY panel bounds.
-  if (result.texts && result.texts.length) {
+          continue;
+        }
+
+        imgObj.set({
+          scaleX: imgObj.scaleX * scaleVal,
+          scaleY: imgObj.scaleY * scaleVal,
+        });
+        props.currentRenderData.logos.unshift({ id: imgObj.id, url: src });
+        console.info('[AI Design] Decal applied:', {
+          role: decal.role,
+          targetSlotId: decal.targetSlotId,
+          sourceType,
+          objectId: imgObj.id,
+        });
+      } catch (err) {
+        console.warn('[AI Design] Failed to place decal:', {
+          role: decal.role,
+          targetSlotId: decal.targetSlotId,
+          sourceType,
+          error: err,
+        });
+      }
+    }
+  }
+
+  // 8. Texts are independent of decals: a missing logo must never prevent text placement.
+  console.info('[AI Design] Applying text elements:', {
+    count: result.texts?.length || 0,
+    items: (result.texts || []).map(({ id, text, targetPathId, targetRegion }) => ({
+      id,
+      text,
+      targetPathId,
+      targetRegion,
+    })),
+  });
+  if (Array.isArray(result.texts) && result.texts.length) {
     for (const txt of result.texts) {
       const targetRegion = txt.targetRegion || (
         ['PLAYER_NAME', 'NUMBER_BACK'].includes(txt.targetPathId) ? 'BACK_BODY' : 'FRONT_BODY'
       );
       const bodyPanel = editor.findPanelById?.(targetRegion);
       if (!bodyPanel) {
-        console.warn('Skipped AI text because its body panel was not found:', targetRegion, txt);
+        console.warn('[AI Design] Skipped text: body panel not found.', {
+          targetRegion,
+          targetPathId: txt.targetPathId,
+          text: txt.text,
+        });
         continue;
       }
 
@@ -1999,20 +2055,25 @@ const applyDesignToJersey = async () => {
       if (newText) {
         textOptions.id = newText.id;
         props.currentRenderData.texts.unshift(textOptions);
+        console.info('[AI Design] Text applied:', {
+          text: txt.text,
+          targetPathId: txt.targetPathId,
+          targetRegion,
+          objectId: newText.id,
+          left: textOptions.left,
+          top: textOptions.top,
+        });
+      } else {
+        console.warn('[AI Design] _addText returned no object:', {
+          text: txt.text,
+          targetPathId: txt.targetPathId,
+          targetRegion,
+        });
       }
     }
   }
-
 
   editor.canvas.requestRenderAll();
-            props.currentRenderData.logos.unshift({ id: imgObj.id, url: src });
-          }
-        } catch (err) {
-          console.warn('Failed to place composed decal:', decal.role, err);
-        }
-      }
-    }
-  }
 
   // 7. Large non-repeating color blocks (diagonal sashes, chevrons, etc.).
   if (Array.isArray(result.panelOverlays) && result.panelOverlays.length) {
