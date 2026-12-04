@@ -1711,7 +1711,7 @@ const triggerAIGeneration = async () => {
     const aiResponse = await post('/ai/design', {
       workflow: 'concept',
       prompt: userPrompt.value.trim(),
-      productType: currentProductType.value || 'basketball',
+      productType: 'jersey',
       primaryText: activeTeamName.value || undefined,
       availableColorParts: availableColorParts.value,
       currentColors: currentColors.value,
