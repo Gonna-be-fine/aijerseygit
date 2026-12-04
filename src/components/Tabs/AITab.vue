@@ -1941,7 +1941,32 @@ const applyDesignToJersey = async () => {
     }
   }
 
-  // 6. Texts: position relative to the actual FRONT_BODY/BACK_BODY panel bounds.
+  // 7. Decals Placement
+  if (result.decals && result.decals.length) {
+    for (const decal of result.decals) {
+      const leftRatio = decal.leftRatio !== undefined ? decal.leftRatio : 0.5;
+      const topRatio = decal.topRatio !== undefined ? decal.topRatio : 0.5;
+      const scaleVal = decal.scale !== undefined ? decal.scale : 0.6;
+
+      let src = null;
+      if (decal.role === 'primary_badge' && generatedBadgeImage.value) {
+        src = generatedBadgeImage.value;
+      } else if (decal.localMatches && decal.localMatches.length > 0) {
+        src = decal.localMatches[0].svgUrl;
+      }
+
+      if (src) {
+        try {
+          const imgObj = await editor.addLogo(src, {
+            left: W * leftRatio,
+            top: H * topRatio
+          });
+          if (imgObj) {
+            imgObj.set({
+              scaleX: imgObj.scaleX * scaleVal,
+              scaleY: imgObj.scaleY * scaleVal,
+            });
+            // 10. Texts: position relative to the actual FRONT_BODY/BACK_BODY panel bounds.
   if (result.texts && result.texts.length) {
     for (const txt of result.texts) {
       const targetRegion = txt.targetRegion || (
@@ -1978,32 +2003,8 @@ const applyDesignToJersey = async () => {
     }
   }
 
-  // 7. Decals Placement
-  if (result.decals && result.decals.length) {
-    for (const decal of result.decals) {
-      const leftRatio = decal.leftRatio !== undefined ? decal.leftRatio : 0.5;
-      const topRatio = decal.topRatio !== undefined ? decal.topRatio : 0.5;
-      const scaleVal = decal.scale !== undefined ? decal.scale : 0.6;
 
-      let src = null;
-      if (decal.role === 'primary_badge' && generatedBadgeImage.value) {
-        src = generatedBadgeImage.value;
-      } else if (decal.localMatches && decal.localMatches.length > 0) {
-        src = decal.localMatches[0].svgUrl;
-      }
-
-      if (src) {
-        try {
-          const imgObj = await editor.addLogo(src, {
-            left: W * leftRatio,
-            top: H * topRatio
-          });
-          if (imgObj) {
-            imgObj.set({
-              scaleX: imgObj.scaleX * scaleVal,
-              scaleY: imgObj.scaleY * scaleVal,
-            });
-            editor.canvas.requestRenderAll();
+  editor.canvas.requestRenderAll();
             props.currentRenderData.logos.unshift({ id: imgObj.id, url: src });
           }
         } catch (err) {
@@ -2013,7 +2014,7 @@ const applyDesignToJersey = async () => {
     }
   }
 
-  // 8. Large non-repeating color blocks (diagonal sashes, chevrons, etc.).
+  // 7. Large non-repeating color blocks (diagonal sashes, chevrons, etc.).
   if (Array.isArray(result.panelOverlays) && result.panelOverlays.length) {
     if (typeof editor.addPanelOverlays !== 'function') {
       throw new Error('当前 FabricEditor 未提供 addPanelOverlays，无法应用大面积色块。');
@@ -2030,7 +2031,7 @@ const applyDesignToJersey = async () => {
     props.currentRenderData.panelOverlays = [...result.panelOverlays];
   }
 
-  // 9. Semantic region layers (first supported region: COLLAR).
+  // 8. Semantic region layers (first supported region: COLLAR).
   // The backend only describes layer parameters; FabricEditor owns geometry and clipping.
   if (Array.isArray(result.regionLayers) && result.regionLayers.length) {
     if (typeof editor.addRegionLayers !== 'function') {
