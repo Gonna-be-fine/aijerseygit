@@ -195,7 +195,7 @@
         class="w-full py-3 px-4 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-505 text-white rounded-xl text-xs font-bold cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:shadow-lg hover:-translate-y-0.5 active:scale-97"
       >
         <font-awesome-icon :icon="['fas', 'wand-magic-sparkles']" />
-        <span>让 AI 专属设计师为您策划提案 · {{ aiPointCosts.design }} 积分</span>
+        <span>让 AI Agent 直接生成可编辑设计 · {{ aiPointCosts.design }} 积分</span>
       </button>
 
       <!-- Concept proposals from the current backend workflow -->
@@ -1703,40 +1703,58 @@ const triggerAIGeneration = async () => {
 
   isGenerating.value = true;
   aiDesignResult.value = null;
+  aiDesignDocument.value = null;
   conceptResult.value = null;
   selectedConcept.value = null;
   localLibraryMatches.value = [];
   generatedBadgeImage.value = null;
 
   try {
-    currentLoadingStep.value = '正在分析需求并生成一张球衣设计效果图...';
+    currentLoadingStep.value = 'Agent 正在读取球衣模板，并通过设计工具生成可编辑图层...';
     const aiResponse = await post('/ai/design', {
-      workflow: 'concept',
+      // Omit workflow: the backend default route runs the tool-driven design agent.
       prompt: userPrompt.value.trim(),
       productType: 'jersey',
       primaryText: activeTeamName.value || undefined,
       availableColorParts: availableColorParts.value,
       currentColors: currentColors.value,
+      availablePatterns: availablePatterns.value,
+      generateCustomDecal: generateCustomDecal.value,
     }, {
       timeout: 300000,
     });
 
     syncPointsBalance(aiResponse.pointsBalance);
-    if (aiResponse.result?.status !== 'concepts_ready' || !Array.isArray(aiResponse.result.concepts)) {
-      throw new Error('后端返回的数据不是有效的概念方案结果，请检查 /ai/design 的响应。');
+    if (!aiResponse.result?.designDocument) {
+      throw new Error('后端未返回标准设计文档 designDocument，请检查 /ai/design 响应及 Agent 日志。');
     }
 
-    conceptResult.value = aiResponse.result;
+    const designDocument = normalizeJerseyDesignDocument(
+      aiResponse.result.designDocument,
+      aiResponse.result,
+    );
+
+    aiDesignDocument.value = designDocument;
+    aiDesignResult.value = {
+      ...aiResponse.result,
+      ...designDocument.layers,
+      jerseyColors: designDocument.layers.colorControls,
+    };
+    generatedBadgeImage.value = aiResponse.result.generatedBadgeImage || null;
+    localLibraryMatches.value = aiResponse.result.decals
+      ?.flatMap((decal) => decal.localMatches || []) || [];
+
     toast.success(
       aiResponse.costPoints > 0
-        ? `已生成设计效果图，消耗 ${aiResponse.costPoints} 积分`
-        : '已恢复此前生成的设计概念'
+        ? `已生成可编辑设计数据，消耗 ${aiResponse.costPoints} 积分`
+        : '已生成可编辑设计数据',
     );
   } catch (error) {
-    console.error('AI concept generation failed:', error);
-    handleAIRequestError(error, 'AI 概念方案生成失败，请稍后重试。');
+    console.error('AI tool-driven design generation failed:', error);
+    handleAIRequestError(error, 'AI 可编辑设计生成失败，请检查后端日志后重试。');
   } finally {
     isGenerating.value = false;
+    currentLoadingStep.value = '';
   }
 };
 
