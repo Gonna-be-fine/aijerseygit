@@ -209,7 +209,7 @@
             <p class="text-[9px] text-slate-500 dark:text-slate-400 mt-1">{{ conceptResult.message }}</p>
           </div>
           <span class="text-[9px] px-2 py-1 rounded-md bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
-            {{ conceptResult.concepts.length }} 个方向
+            {{ conceptResult.concepts.length }} 张效果图
           </span>
         </div>
 
@@ -237,7 +237,7 @@
             <div class="p-3 space-y-2">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
-                  <p class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100">{{ index + 1 }}. {{ concept.name }}</p>
+                  <p class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100">{{ concept.name }}</p>
                   <p class="text-[9px] text-indigo-600 dark:text-indigo-400 mt-0.5">{{ concept.designDirection }}</p>
                 </div>
                 <span v-if="selectedConcept?.id === concept.id" class="shrink-0 text-[8px] font-bold text-emerald-600">已选择</span>
@@ -262,7 +262,7 @@
                 class="w-full py-2 rounded-lg text-[10px] font-bold transition-all disabled:opacity-50"
                 :class="selectedConcept?.id === concept.id ? 'bg-emerald-600 text-white' : 'bg-indigo-600 hover:bg-indigo-500 text-white'"
               >
-                {{ selectingConceptId === concept.id ? '正在生成可编辑设计...' : selectedConcept?.id === concept.id && aiDesignResult ? '已生成设计数据' : selectedConcept?.id === concept.id ? '已选择此方案' : '选择并生成设计' }}
+                {{ selectingConceptId === concept.id ? '正在生成可编辑设计...' : selectedConcept?.id === concept.id && aiDesignResult ? '已生成设计数据' : selectedConcept?.id === concept.id ? '已选择此方案' : '采用此方案并生成可编辑设计' }}
               </button>
             </div>
           </article>
@@ -1707,7 +1707,7 @@ const triggerAIGeneration = async () => {
   generatedBadgeImage.value = null;
 
   try {
-    currentLoadingStep.value = '正在分析需求并生成三套差异化设计概念...';
+    currentLoadingStep.value = '正在分析需求并生成一张球衣设计效果图...';
     const aiResponse = await post('/ai/design', {
       workflow: 'concept',
       prompt: userPrompt.value.trim(),
@@ -1727,7 +1727,7 @@ const triggerAIGeneration = async () => {
     conceptResult.value = aiResponse.result;
     toast.success(
       aiResponse.costPoints > 0
-        ? `已生成 ${aiResponse.result.concepts.length} 套设计概念，消耗 ${aiResponse.costPoints} 积分`
+        ? `已生成设计效果图，消耗 ${aiResponse.costPoints} 积分`
         : '已恢复此前生成的设计概念'
     );
   } catch (error) {
