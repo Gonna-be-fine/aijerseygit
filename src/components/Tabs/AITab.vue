@@ -1836,7 +1836,7 @@ const selectDesignConcept = async (concept) => {
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 // Apply all AI design changes to 3D fabric canvas at once
-const applyDesignToJersey = async () => {
+const applyDesignToJersey = async (skipVisualReview = false) => {
   if (!aiDesignResult.value) return;
 
   const result = aiDesignDocument.value
@@ -2054,10 +2054,63 @@ const applyDesignToJersey = async () => {
   }
 
   editor.canvas.requestRenderAll();
+
+  // Run visual QA against the actual composed Fabric preview, not the raw JSON.
+  // If the vision reviewer finds a concrete fixable defect, apply the repaired
+  // editable document once more without entering another review cycle.
+  if (skipVisualReview !== true && aiDesignDocument.value) {
+    try {
+      const previewImage = editor.canvas.toDataURL({
+        format: 'jpeg',
+        quality: 0.82,
+        multiplier: 0.75,
+      });
+      const reviewResponse = await post('/ai/design/visual-review', {
+        prompt: userPrompt.value.trim(),
+        productType: 'jersey',
+        previewImage,
+        designDocument: aiDesignDocument.value,
+      }, {
+        timeout: 180000,
+      });
+
+      if (reviewResponse.result?.reviewed && reviewResponse.result?.repaired && reviewResponse.result?.designDocument) {
+        const revisedDocument = normalizeJerseyDesignDocument(
+          reviewResponse.result.designDocument,
+          aiDesignResult.value,
+        );
+        aiDesignDocument.value = revisedDocument;
+        aiDesignResult.value = {
+          ...aiDesignResult.value,
+          ...revisedDocument.layers,
+          jerseyColors: revisedDocument.layers.colorControls,
+        };
+        console.info(
+          'AI visual review repaired the design:',
+          reviewResponse.result.review,
+        );
+        await applyDesignToJersey(true);
+        return;
+      }
+
+      if (reviewResponse.result?.reviewed) {
+        console.info('AI visual review completed:', reviewResponse.result.review);
+      } else {
+        console.info(
+          reviewResponse.result?.message || 'AI visual review was skipped.',
+        );
+      }
+    } catch (reviewError) {
+      // Visual QA is an enhancement; a review-provider failure must not discard
+      // the already-applied editable design.
+      console.warn('AI visual review failed; keeping the applied design:', reviewError);
+    }
+  }
+
   editor.markTextureNeedsUpdate();
   emit('save-history', '应用 AI 设计方案');
 
-  toast.success('🎉 AI 专属设计师成套定制方案全幅合构，已成功应用至样衣！');
+  toast.success('🎉 AI 专属设计已应用至样衣！');
 };
 
 // AI Logo Custom generation actions
