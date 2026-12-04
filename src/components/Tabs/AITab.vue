@@ -1744,6 +1744,7 @@ const selectDesignConcept = async (concept) => {
 
   isSelectingConcept.value = true;
   selectingConceptId.value = concept.id;
+  selectedConcept.value = concept;
   aiDesignResult.value = null;
   generatedBadgeImage.value = null;
   currentLoadingStep.value = '正在根据所选概念生成最终可编辑设计数据...';
