@@ -1713,6 +1713,24 @@ const selectLocalLibraryItem = (item) => {
   toast.success(`已成功添加 [${item.name}] 推荐素材到画布中，您可以随意拖拽旋转。`);
 };
 
+const getClosestPanelImageAspectRatio = (width, height) => {
+  const targetRatio = width / height;
+  const supportedRatios = [
+    { value: '1:1', ratio: 1 },
+    { value: '3:4', ratio: 3 / 4 },
+    { value: '4:3', ratio: 4 / 3 },
+    { value: '16:9', ratio: 16 / 9 },
+    { value: '9:16', ratio: 9 / 16 },
+  ];
+
+  return supportedRatios.reduce((closest, candidate) => {
+    const distance = Math.abs(Math.log(targetRatio / candidate.ratio));
+    return distance < closest.distance
+      ? { value: candidate.value, distance }
+      : closest;
+  }, { value: '1:1', distance: Number.POSITIVE_INFINITY }).value;
+};
+
 const triggerPanelImageGeneration = async () => {
   const prompt = userPrompt.value.trim();
   if (!prompt) {
@@ -1727,34 +1745,55 @@ const triggerPanelImageGeneration = async () => {
     return;
   }
 
+  const targetRegion = 'FRONT_BODY';
+  const targetPanel = editor.findPanelById?.(targetRegion);
+  if (!targetPanel) {
+    toast.error(`找不到球衣模板板片：${targetRegion}`);
+    return;
+  }
+
+  const panelRect = targetPanel.getBoundingRect();
+  if (!panelRect?.width || !panelRect?.height) {
+    toast.error(`无法读取板片尺寸：${targetRegion}`);
+    return;
+  }
+  const aspectRatio = getClosestPanelImageAspectRatio(panelRect.width, panelRect.height);
+  console.info('[AI Panel Image] Target panel geometry:', {
+    targetRegion,
+    width: panelRect.width,
+    height: panelRect.height,
+    actualAspectRatio: Number((panelRect.width / panelRect.height).toFixed(3)),
+    requestedAspectRatio: aspectRatio,
+  });
+
   isGeneratingPanelImage.value = true;
   try {
-    currentLoadingStep.value = 'ComfyUI 正在生成独立图案素材...';
+    currentLoadingStep.value = `正在按板片比例生成独立图案素材（${aspectRatio}）...`;
     const response = await post('/ai/panel-image', {
       prompt,
-      targetRegion: 'FRONT_BODY',
-      aspectRatio: '1:1',
+      targetRegion,
+      aspectRatio,
     }, { timeout: 300000 });
 
     syncPointsBalance(response.pointsBalance);
     const assetUrl = response.result?.assetUrl;
-    const targetRegion = response.result?.targetRegion || 'FRONT_BODY';
+    const resolvedTargetRegion = response.result?.targetRegion || targetRegion;
     if (!assetUrl) {
       throw new Error('后端没有返回生成素材地址。');
     }
 
     currentLoadingStep.value = '正在将图案裁剪到原始球衣板片...';
-    const image = await editor.addPanelImage(assetUrl, targetRegion);
+    const image = await editor.addPanelImage(assetUrl, resolvedTargetRegion);
     props.currentRenderData.logos.unshift({
       id: image.id,
       url: assetUrl,
       type: 'panel-image',
-      clippedPanelId: targetRegion,
+      clippedPanelId: resolvedTargetRegion,
     });
     editor.canvas.requestRenderAll();
     editor.markTextureNeedsUpdate();
     emit('save-history', '应用 AI 板片图案');
-    toast.success(`AI 图案已生成并裁剪到 ${targetRegion}，消耗 ${response.costPoints} 积分`);
+    toast.success(`AI 图案已生成并裁剪到 ${resolvedTargetRegion}，消耗 ${response.costPoints} 积分`);
   } catch (error) {
     console.error('[AI Panel Image] generation/application failed:', error);
     handleAIRequestError(error, 'AI 板片图案生成或裁剪失败，请检查后端日志。');
