@@ -2106,6 +2106,30 @@ const applyDesignToJersey = async () => {
     }
   }
 
+  // Panel artwork is an independent rectangular image layer clipped to an existing template region.
+  // Apply it before decals and editable text so it cannot cover those semantic layers.
+  if (Array.isArray(result.panelImages) && result.panelImages.length) {
+    if (typeof editor.addPanelImage !== 'function') {
+      throw new Error('当前 FabricEditor 未提供 addPanelImage，无法应用板片图案。');
+    }
+    for (const panelImage of result.panelImages) {
+      if (!panelImage?.assetUrl || !panelImage?.regionId) continue;
+      try {
+        const image = await editor.addPanelImage(panelImage.assetUrl, panelImage.regionId, {
+          fit: panelImage.fit || 'cover',
+        });
+        props.currentRenderData.logos.unshift({
+          id: image.id,
+          url: panelImage.assetUrl,
+          type: 'panel-image',
+          clippedPanelId: panelImage.regionId,
+        });
+      } catch (error) {
+        console.warn('[AI Design] Failed to apply panel artwork:', panelImage.regionId, error);
+      }
+    }
+  }
+
   // 7. Decals Placement
   console.info('[AI Design] Applying decals:', {
     count: result.decals?.length || 0,
