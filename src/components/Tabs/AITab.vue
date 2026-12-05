@@ -228,6 +228,16 @@
         <span>{{ isGeneratingPanelImage ? '正在生成图案并裁剪...' : '生成图案并裁剪到所选区域 · 8 积分' }}</span>
       </button>
 
+      <button
+        type="button"
+        @click="triggerAgentPanelDesign"
+        :disabled="isGeneratingAgentPanelDesign || isGeneratingPanelImage || !userPrompt.trim()"
+        class="w-full py-3 px-4 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold cursor-pointer transition disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        <font-awesome-icon :icon="['fas', 'wand-magic-sparkles']" :spin="isGeneratingAgentPanelDesign" />
+        <span>{{ isGeneratingAgentPanelDesign ? 'Agent 正在分析区域并生成图案...' : 'Agent 自动分配区域并生成图案 · 8 积分/区域' }}</span>
+      </button>
+
       <!-- Concept proposals from the current backend workflow -->
       <div
         v-if="conceptResult?.concepts?.length && !isGenerating"
@@ -1104,6 +1114,7 @@ const aiPointCosts = {
 const userPrompt = ref('');
 const isGenerating = ref(false);
 const isGeneratingPanelImage = ref(false);
+const isGeneratingAgentPanelDesign = ref(false);
 const panelImageTargetRegion = ref('FRONT_BODY');
 const currentLoadingStep = ref('');
 const autoSelectSVG = ref(true);
@@ -1732,6 +1743,76 @@ const selectLocalLibraryItem = (item) => {
   if (!item || !item.svgUrl) return;
   emit('uploadLogo', item.svgUrl);
   toast.success(`已成功添加 [${item.name}] 推荐素材到画布中，您可以随意拖拽旋转。`);
+};
+
+const triggerAgentPanelDesign = async () => {
+  const prompt = userPrompt.value.trim();
+  if (!prompt) {
+    toast.warning('请先输入整件球衣的设计描述。');
+    return;
+  }
+  if (!requireLoginForAI()) return;
+
+  const editor = props.world?.getSvgEditorByType(props.modelType);
+  if (!editor || typeof editor.addPanelImage !== 'function') {
+    toast.error('当前编辑器尚未提供板片图片裁剪能力。');
+    return;
+  }
+
+  isGeneratingAgentPanelDesign.value = true;
+  try {
+    currentLoadingStep.value = 'Agent 正在读取球衣模板并判断需要设计的区域...';
+    const response = await post('/ai/panel-design', { prompt }, { timeout: 600000 });
+    syncPointsBalance(response.pointsBalance);
+
+    const result = response.result || {};
+    const images = Array.isArray(result.images) ? result.images : [];
+    if (!images.length) {
+      if (result.status === 'no_panel_artwork_needed') {
+        toast.warning(result.message || 'Agent 判断本次需求不需要生成板片图案。');
+      } else {
+        toast.error('Agent 没有成功生成任何区域图案，请检查后端日志。');
+      }
+      return;
+    }
+
+    let appliedCount = 0;
+    for (const item of images) {
+      if (!item?.assetUrl || !item?.targetRegion) continue;
+      try {
+        currentLoadingStep.value = `正在应用 ${item.targetRegion} 图案...`;
+        const image = await editor.addPanelImage(item.assetUrl, item.targetRegion);
+        props.currentRenderData.logos.unshift({
+          id: image.id,
+          url: item.assetUrl,
+          type: 'panel-image',
+          clippedPanelId: item.targetRegion,
+        });
+        appliedCount += 1;
+      } catch (error) {
+        console.error('[AI Panel Design] failed to apply generated image:', item.targetRegion, error);
+      }
+    }
+
+    editor.canvas.requestRenderAll();
+    editor.markTextureNeedsUpdate();
+    if (appliedCount > 0) {
+      emit('save-history', '应用 Agent 自动设计的板片图案');
+    }
+
+    const failedCount = Array.isArray(result.failedRegions) ? result.failedRegions.length : 0;
+    if (appliedCount > 0) {
+      toast.success(`Agent 已应用 ${appliedCount} 个区域图案，消耗 ${response.costPoints || 0} 积分${failedCount ? `，另有 ${failedCount} 个区域生成失败` : ''}`);
+    } else {
+      toast.error('图案已生成，但没有成功应用到编辑器，请检查板片 ID 和 ClipPath。');
+    }
+  } catch (error) {
+    console.error('[AI Panel Design] request failed:', error);
+    handleAIRequestError(error, 'Agent 自动区域设计失败，请检查后端日志。');
+  } finally {
+    isGeneratingAgentPanelDesign.value = false;
+    currentLoadingStep.value = '';
+  }
 };
 
 const triggerPanelImageGeneration = async () => {
