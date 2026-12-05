@@ -28,7 +28,7 @@ export function normalizeJerseyDesignDocument(document, legacyDesign = {}) {
   }
 
   const sourceLayers = document.layers || {};
-  const arrayLayerNames = ['regionLayers', 'panelOverlays', 'patterns', 'decals', 'texts'];
+  const arrayLayerNames = ['regionLayers', 'panelOverlays', 'panelImages', 'patterns', 'decals', 'texts'];
   for (const name of arrayLayerNames) {
     if (sourceLayers[name] !== undefined && !Array.isArray(sourceLayers[name])) {
       throw new Error(`设计文档图层 ${name} 必须是数组。`);
@@ -56,6 +56,7 @@ export function normalizeJerseyDesignDocument(document, legacyDesign = {}) {
       colorControls: { ...colorControls },
       regionLayers: [...(sourceLayers.regionLayers || [])],
       panelOverlays: [...(sourceLayers.panelOverlays || [])],
+      panelImages: [...(sourceLayers.panelImages || [])],
       patterns: [...(sourceLayers.patterns || [])],
       decals: [...(sourceLayers.decals || [])],
       texts: [...(sourceLayers.texts || [])],
