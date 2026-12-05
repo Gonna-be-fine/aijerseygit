@@ -198,6 +198,26 @@
         <span>让 AI Agent 直接生成可编辑设计 · {{ aiPointCosts.design }} 积分</span>
       </button>
 
+      <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 space-y-2">
+        <label for="panel-image-target-region" class="block text-[10px] font-bold text-slate-600 dark:text-slate-300">
+          图案应用区域
+        </label>
+        <select
+          id="panel-image-target-region"
+          v-model="panelImageTargetRegion"
+          :disabled="isGeneratingPanelImage"
+          class="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-indigo-500 disabled:opacity-50"
+        >
+          <option value="FRONT_BODY">前片</option>
+          <option value="BACK_BODY">后片</option>
+          <option value="LEFT_SLEEVE">左袖</option>
+          <option value="RIGHT_SLEEVE">右袖</option>
+        </select>
+        <p class="text-[9px] text-slate-400 dark:text-slate-500">
+          后端会根据所选板片的真实 SVG 尺寸自动计算生成比例。
+        </p>
+      </div>
+
       <button
         type="button"
         @click="triggerPanelImageGeneration"
@@ -205,7 +225,7 @@
         class="w-full py-2.5 px-4 flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer transition disabled:opacity-50 disabled:cursor-not-allowed"
       >
         <font-awesome-icon :icon="['fas', 'image']" :spin="isGeneratingPanelImage" />
-        <span>{{ isGeneratingPanelImage ? '正在生成整片图案并裁剪...' : '测试：AI 生成图案并裁剪到前片 · 8 积分' }}</span>
+        <span>{{ isGeneratingPanelImage ? '正在生成图案并裁剪...' : '生成图案并裁剪到所选区域 · 8 积分' }}</span>
       </button>
 
       <!-- Concept proposals from the current backend workflow -->
@@ -1084,6 +1104,7 @@ const aiPointCosts = {
 const userPrompt = ref('');
 const isGenerating = ref(false);
 const isGeneratingPanelImage = ref(false);
+const panelImageTargetRegion = ref('FRONT_BODY');
 const currentLoadingStep = ref('');
 const autoSelectSVG = ref(true);
 const generateCustomDecal = ref(false);
@@ -1727,7 +1748,7 @@ const triggerPanelImageGeneration = async () => {
     return;
   }
 
-  const targetRegion = 'FRONT_BODY';
+  const targetRegion = panelImageTargetRegion.value;
 
   isGeneratingPanelImage.value = true;
   try {
