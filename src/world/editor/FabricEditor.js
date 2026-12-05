@@ -1072,6 +1072,56 @@ class FabricEditor {
     return `image-${maxId + 1}`;
   }
 
+  /**
+   * Add an AI-generated image as a full-panel artwork layer and clip it to
+   * the existing template panel. The garment geometry itself is never changed.
+   */
+  async addPanelImage(url, panelId, options = {}) {
+    const panel = this.findPanelById(panelId);
+    if (!panel) {
+      throw new Error(`Panel "${panelId}" was not found.`);
+    }
+    if (!url) {
+      throw new Error('Panel image URL is required.');
+    }
+
+    const image = await this.loadImage(url);
+    const panelRect = panel.getBoundingRect();
+    const panelCenter = panel.getCenterPoint();
+    const imageWidth = Math.max(1, image.width || 1);
+    const imageHeight = Math.max(1, image.height || 1);
+    const scale = Math.max(panelRect.width / imageWidth, panelRect.height / imageHeight);
+
+    image.set({
+      id: this.getNextLogoId(),
+      sourceUrl: url,
+      left: panelCenter.x,
+      top: panelCenter.y,
+      originX: 'center',
+      originY: 'center',
+      scaleX: scale,
+      scaleY: scale,
+      angle: Number.isFinite(options.angle) ? options.angle : 0,
+      opacity: Number.isFinite(options.opacity) ? options.opacity : 1,
+      selectable: true,
+      evented: true,
+    });
+    this.canvas.add(image);
+
+    const clipped = await this.setObjectClipPanel(image.id, panelId, {
+      moveAbovePanel: true,
+    });
+    if (!clipped) {
+      this.canvas.remove(image);
+      throw new Error(`Failed to clip generated image to panel "${panelId}".`);
+    }
+
+    this.canvas.setActiveObject(image);
+    this.canvas.requestRenderAll();
+    this.markTextureNeedsUpdate();
+    return image;
+  }
+
   async addLogo(base64, options = {}) {
     const canvas = this.canvas;
 
