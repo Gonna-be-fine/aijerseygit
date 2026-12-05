@@ -1713,24 +1713,6 @@ const selectLocalLibraryItem = (item) => {
   toast.success(`已成功添加 [${item.name}] 推荐素材到画布中，您可以随意拖拽旋转。`);
 };
 
-const getClosestPanelImageAspectRatio = (width, height) => {
-  const targetRatio = width / height;
-  const supportedRatios = [
-    { value: '1:1', ratio: 1 },
-    { value: '3:4', ratio: 3 / 4 },
-    { value: '4:3', ratio: 4 / 3 },
-    { value: '16:9', ratio: 16 / 9 },
-    { value: '9:16', ratio: 9 / 16 },
-  ];
-
-  return supportedRatios.reduce((closest, candidate) => {
-    const distance = Math.abs(Math.log(targetRatio / candidate.ratio));
-    return distance < closest.distance
-      ? { value: candidate.value, distance }
-      : closest;
-  }, { value: '1:1', distance: Number.POSITIVE_INFINITY }).value;
-};
-
 const triggerPanelImageGeneration = async () => {
   const prompt = userPrompt.value.trim();
   if (!prompt) {
@@ -1746,33 +1728,13 @@ const triggerPanelImageGeneration = async () => {
   }
 
   const targetRegion = 'FRONT_BODY';
-  const targetPanel = editor.findPanelById?.(targetRegion);
-  if (!targetPanel) {
-    toast.error(`找不到球衣模板板片：${targetRegion}`);
-    return;
-  }
-
-  const panelRect = targetPanel.getBoundingRect();
-  if (!panelRect?.width || !panelRect?.height) {
-    toast.error(`无法读取板片尺寸：${targetRegion}`);
-    return;
-  }
-  const aspectRatio = getClosestPanelImageAspectRatio(panelRect.width, panelRect.height);
-  console.info('[AI Panel Image] Target panel geometry:', {
-    targetRegion,
-    width: panelRect.width,
-    height: panelRect.height,
-    actualAspectRatio: Number((panelRect.width / panelRect.height).toFixed(3)),
-    requestedAspectRatio: aspectRatio,
-  });
 
   isGeneratingPanelImage.value = true;
   try {
-    currentLoadingStep.value = `正在按板片比例生成独立图案素材（${aspectRatio}）...`;
+    currentLoadingStep.value = '后端正在读取原始 SVG 板片边界并计算生成比例...';
     const response = await post('/ai/panel-image', {
       prompt,
       targetRegion,
-      aspectRatio,
     }, { timeout: 300000 });
 
     syncPointsBalance(response.pointsBalance);
