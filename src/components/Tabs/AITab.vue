@@ -2130,6 +2130,45 @@ const applyDesignToJersey = async () => {
     }
   }
 
+  // 7. Large non-repeating color blocks (diagonal sashes, chevrons, etc.).
+  if (Array.isArray(result.panelOverlays) && result.panelOverlays.length) {
+    if (typeof editor.addPanelOverlays !== 'function') {
+      throw new Error('当前 FabricEditor 未提供 addPanelOverlays，无法应用大面积色块。');
+    }
+
+    for (const regionId of ['FRONT_BODY', 'BACK_BODY']) {
+      const prefix = `ai-panel-${regionId.toLowerCase()}-`;
+      editor.canvas.getObjects()
+        .filter((object) => typeof object.id === 'string' && object.id.startsWith(prefix))
+        .forEach((object) => editor.canvas.remove(object));
+    }
+
+    await editor.addPanelOverlays(result.panelOverlays);
+    props.currentRenderData.panelOverlays = [...result.panelOverlays];
+  }
+
+  // 8. Semantic region layers (first supported region: COLLAR).
+  // The backend only describes layer parameters; FabricEditor owns geometry and clipping.
+  if (Array.isArray(result.regionLayers) && result.regionLayers.length) {
+    if (typeof editor.addRegionLayers !== 'function') {
+      throw new Error('当前 FabricEditor 未提供 addRegionLayers，无法应用区域图层。');
+    }
+
+    for (const regionPlan of result.regionLayers) {
+      if (regionPlan?.regionId !== 'COLLAR') {
+        console.warn('Skipped unsupported AI design region:', regionPlan?.regionId);
+        continue;
+      }
+
+      const prefix = `ai-region-${regionPlan.regionId.toLowerCase()}-`;
+      editor.canvas.getObjects()
+        .filter((object) => typeof object.id === 'string' && object.id.startsWith(prefix))
+        .forEach((object) => editor.canvas.remove(object));
+
+      await editor.addRegionLayers(regionPlan.regionId, regionPlan.layers || []);
+    }
+  }
+
   // 7. Decals Placement
   console.info('[AI Design] Applying decals:', {
     count: result.decals?.length || 0,
@@ -2180,6 +2219,8 @@ const applyDesignToJersey = async () => {
           scaleX: imgObj.scaleX * scaleVal,
           scaleY: imgObj.scaleY * scaleVal,
         });
+        // Keep semantic decals above panel artwork, overlays, and trim layers.
+        editor.canvas.bringObjectToFront?.(imgObj);
         props.currentRenderData.logos.unshift({ id: imgObj.id, url: src });
         console.info('[AI Design] Decal applied:', {
           role: decal.role,
@@ -2228,12 +2269,29 @@ const applyDesignToJersey = async () => {
       const y = Number.isFinite(txt.y)
         ? txt.y
         : (txt.targetPathId === 'TEAM_NAME' || txt.targetPathId === 'PLAYER_NAME' ? 0.34 : 0.62);
+      const slotId = txt.targetPathId || '';
+      const sizeRatio = ['NUMBER_FRONT', 'NUMBER_BACK'].includes(slotId)
+        ? 0.18
+        : slotId === 'TEAM_NAME'
+          ? 0.065
+          : slotId === 'PLAYER_NAME'
+            ? 0.055
+            : 0.06;
+      const designFontSize = bodyRect.width * sizeRatio;
+      const requestedFontSize = Number(txt.fontSize);
+      const scaledRequestedFontSize = Number.isFinite(requestedFontSize) && requestedFontSize > 0
+        ? requestedFontSize * (bodyRect.width / 720)
+        : designFontSize;
+      const resolvedFontSize = Math.max(
+        24,
+        Math.min(bodyRect.width * 0.24, Math.max(designFontSize, scaledRequestedFontSize)),
+      );
       const textOptions = {
         ...DEFAULT_TXT_ITEM,
         text: txt.text,
         fill: txt.fill,
         fontFamily: txt.fontFamily || 'Komikazoom',
-        fontSize: txt.fontSize || 40,
+        fontSize: resolvedFontSize,
         isCurved: txt.isCurved || false,
         curveValue: txt.curveValue || 50,
         left: bodyRect.left + bodyRect.width * x,
@@ -2242,6 +2300,13 @@ const applyDesignToJersey = async () => {
 
       const newText = editor._addText(textOptions);
       if (newText) {
+        // Text is always the top-most semantic layer and must remain readable.
+        const maxTextWidth = bodyRect.width * (['NUMBER_FRONT', 'NUMBER_BACK'].includes(slotId) ? 0.72 : 0.82);
+        if (newText.width > maxTextWidth && newText.width > 0) {
+          const fitScale = maxTextWidth / newText.width;
+          newText.set({ scaleX: (newText.scaleX || 1) * fitScale });
+        }
+        editor.canvas.bringObjectToFront?.(newText);
         textOptions.id = newText.id;
         props.currentRenderData.texts.unshift(textOptions);
         console.info('[AI Design] Text applied:', {
@@ -2264,44 +2329,6 @@ const applyDesignToJersey = async () => {
 
   editor.canvas.requestRenderAll();
 
-  // 7. Large non-repeating color blocks (diagonal sashes, chevrons, etc.).
-  if (Array.isArray(result.panelOverlays) && result.panelOverlays.length) {
-    if (typeof editor.addPanelOverlays !== 'function') {
-      throw new Error('当前 FabricEditor 未提供 addPanelOverlays，无法应用大面积色块。');
-    }
-
-    for (const regionId of ['FRONT_BODY', 'BACK_BODY']) {
-      const prefix = `ai-panel-${regionId.toLowerCase()}-`;
-      editor.canvas.getObjects()
-        .filter((object) => typeof object.id === 'string' && object.id.startsWith(prefix))
-        .forEach((object) => editor.canvas.remove(object));
-    }
-
-    await editor.addPanelOverlays(result.panelOverlays);
-    props.currentRenderData.panelOverlays = [...result.panelOverlays];
-  }
-
-  // 8. Semantic region layers (first supported region: COLLAR).
-  // The backend only describes layer parameters; FabricEditor owns geometry and clipping.
-  if (Array.isArray(result.regionLayers) && result.regionLayers.length) {
-    if (typeof editor.addRegionLayers !== 'function') {
-      throw new Error('当前 FabricEditor 未提供 addRegionLayers，无法应用区域图层。');
-    }
-
-    for (const regionPlan of result.regionLayers) {
-      if (regionPlan?.regionId !== 'COLLAR') {
-        console.warn('Skipped unsupported AI design region:', regionPlan?.regionId);
-        continue;
-      }
-
-      const prefix = `ai-region-${regionPlan.regionId.toLowerCase()}-`;
-      editor.canvas.getObjects()
-        .filter((object) => typeof object.id === 'string' && object.id.startsWith(prefix))
-        .forEach((object) => editor.canvas.remove(object));
-
-      await editor.addRegionLayers(regionPlan.regionId, regionPlan.layers || []);
-    }
-  }
 
   editor.canvas.requestRenderAll();
 
