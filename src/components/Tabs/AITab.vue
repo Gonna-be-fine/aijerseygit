@@ -2304,7 +2304,8 @@ const applyDesignToJersey = async () => {
         const maxTextWidth = bodyRect.width * (['NUMBER_FRONT', 'NUMBER_BACK'].includes(slotId) ? 0.72 : 0.82);
         if (newText.width > maxTextWidth && newText.width > 0) {
           const fitScale = maxTextWidth / newText.width;
-          newText.set({ scaleX: (newText.scaleX || 1) * fitScale });
+          textOptions.scaleX = (newText.scaleX || 1) * fitScale;
+          newText.set({ scaleX: textOptions.scaleX });
         }
         editor.canvas.bringObjectToFront?.(newText);
         textOptions.id = newText.id;
@@ -2326,9 +2327,6 @@ const applyDesignToJersey = async () => {
       }
     }
   }
-
-  editor.canvas.requestRenderAll();
-
 
   editor.canvas.requestRenderAll();
 
