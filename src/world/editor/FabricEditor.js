@@ -361,10 +361,12 @@ class FabricEditor {
     const el = this.canvas.getObjectById(id);
     if (!el) {
       console.warn('找不到对象', id);
-      return;
+      return false;
     }
     el.set('fill', color);
     this.canvas.renderAll();
+    this.markTextureNeedsUpdate();
+    return true;
   }
 
   async restorePatternFills() {
