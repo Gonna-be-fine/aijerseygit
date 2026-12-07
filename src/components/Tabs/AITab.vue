@@ -1907,7 +1907,8 @@ const selectDesignConcept = async (concept) => {
       availablePatterns: availablePatterns.value,
       generateCustomDecal: generateCustomDecal.value,
     }, {
-      timeout: 300000,
+      // Selected concept conversion can generate several independent decal images.
+      timeout: 600000,
     });
 
     syncPointsBalance(aiResponse.pointsBalance);
@@ -2191,7 +2192,7 @@ const applyDesignToJersey = async () => {
         console.warn('[AI Design] Failed to place decal:', {
           role: decal.role,
           targetSlotId: decal.targetSlotId,
-          sourceType,
+          sourceType: 'decal.assetUrl',
           error: err,
         });
       }
