@@ -519,6 +519,16 @@ class FabricEditor {
     return newText;
   }
 
+  async ensureFontLoaded(fontName) {
+    if (!fontName) return false;
+    await _fontManager.loadFont(fontName);
+    const loaded = document.fonts.check(`16px "${fontName}"`);
+    if (!loaded) {
+      throw new Error(`Font "${fontName}" did not become available after loading.`);
+    }
+    return true;
+  }
+
   _addText(options) {
     const {
       left,
