@@ -2027,7 +2027,6 @@ const applyDesignToJersey = async () => {
   // 1. Colors Apply
   if (result.jerseyColors) {
     const colorParts = props.currentRenderData.colors || [];
-    const knownColorIds = new Set(colorParts.map((part) => part.id));
     const appliedRegionColors = [];
 
     // Keep legacy COLOUR_* controls working, but also accept physical SVG region IDs
