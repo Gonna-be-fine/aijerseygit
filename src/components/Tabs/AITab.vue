@@ -371,7 +371,7 @@
               <text v-for="t in aiDesignResult.texts" :key="t.text" :x="50" :y="t.topRatio ? t.topRatio * 100 - 10 : 58" text-anchor="middle" class="text-[6px] font-bold fill-slate-500 dark:fill-slate-400 pointer-events-none tracking-widest uppercase">
                 "{{ t.text }}"
               </text>
-              <circle v-for="d in aiDesignResult.decals" :key="d.role" :cx="d.leftRatio ? d.leftRatio * 100 : 50" :cy="d.topRatio ? d.topRatio * 100 - 10 : 42" r="3" class="fill-indigo-500/25 stroke-indigo-500 pointer-events-none" />
+              <circle v-for="(d, index) in aiDesignResult.decals" :key="d.id || `${d.role}-${index}`" :cx="d.leftRatio ? d.leftRatio * 100 : 50" :cy="d.topRatio ? d.topRatio * 100 - 10 : 42" r="3" class="fill-indigo-500/25 stroke-indigo-500 pointer-events-none" />
             </svg>
 
             <!-- Hotspot Info labels below schematic -->
@@ -478,8 +478,8 @@
 
             <div class="space-y-3">
               <div 
-                v-for="decal in aiDesignResult.decals" 
-                :key="decal.role"
+                v-for="(decal, index) in aiDesignResult.decals" 
+                :key="decal.id || `${decal.role}-${index}`"
                 class="p-2.5 rounded-xl border border-slate-150 dark:border-slate-850 bg-slate-50/20 dark:bg-slate-900/10 space-y-1.5"
               >
                 <div class="flex items-center justify-between">
@@ -2193,17 +2193,22 @@ const applyDesignToJersey = async () => {
     generatedBadgeImageAvailable: Boolean(generatedBadgeImage.value),
   });
   if (Array.isArray(result.decals) && result.decals.length) {
+    let generatedBadgeUsed = false;
     for (const decal of result.decals) {
       const leftRatio = decal.leftRatio !== undefined ? decal.leftRatio : 0.5;
       const topRatio = decal.topRatio !== undefined ? decal.topRatio : 0.5;
       const scaleVal = decal.scale !== undefined ? decal.scale : 0.6;
 
-      let src = null;
-      let sourceType = 'none';
-      if (decal.role === 'primary_badge' && generatedBadgeImage.value) {
+      let src = decal.assetUrl || null;
+      let sourceType = src ? 'decal.assetUrl' : 'none';
+
+      // The generated badge endpoint currently returns one image asset.
+      // Consume it once; other decals must use their own matched library asset.
+      if (!src && decal.role === 'primary_badge' && generatedBadgeImage.value && !generatedBadgeUsed) {
         src = generatedBadgeImage.value;
         sourceType = 'generatedBadgeImage';
-      } else if (decal.localMatches?.[0]?.svgUrl) {
+        generatedBadgeUsed = true;
+      } else if (!src && decal.localMatches?.[0]?.svgUrl) {
         src = decal.localMatches[0].svgUrl;
         sourceType = 'localMatches';
       }
