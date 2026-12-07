@@ -2165,13 +2165,14 @@ const applyDesignToJersey = async () => {
       }
 
       try {
-        // Generated decals are usually white-backed. Reuse the existing
-        // edge-connected white-background removal before placing them.
+        // The AI decides per decal whether its plain background should be removed.
         let decalImageSrc = src;
-        try {
-          decalImageSrc = await makeWhiteBackgroundTransparent(src);
-        } catch (removeBackgroundError) {
-          console.warn('[AI Design] Decal background removal failed; using original image:', removeBackgroundError);
+        if (decal.removeBackground === true) {
+          try {
+            decalImageSrc = await makeWhiteBackgroundTransparent(src);
+          } catch (removeBackgroundError) {
+            console.warn('[AI Design] Decal background removal failed; using original image:', removeBackgroundError);
+          }
         }
 
         const imgObj = await editor.addLogo(decalImageSrc, {
