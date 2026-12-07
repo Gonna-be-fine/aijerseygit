@@ -492,6 +492,11 @@
                   </span>
                 </div>
                 
+                <div v-if="decal.assetUrl && decal.status === 'completed'" class="flex justify-center py-2">
+                  <img :src="decal.assetUrl" :alt="decal.designIdea || decal.role" class="w-20 h-20 object-contain rounded-lg bg-white border border-slate-200 p-1" />
+                </div>
+                <p v-else-if="decal.status === 'failed'" class="text-[8.5px] text-rose-500">该徽标素材生成失败，可重新生成设计。</p>
+
                 <!-- If logo description provided by AI, show user -->
                 <p v-if="decal.designIdea" class="text-[8.5px] text-slate-400 dark:text-slate-500 italic px-2 border-l-2 border-slate-200 dark:border-slate-800 mb-2">
                   设计导语: {{ decal.designIdea }}
@@ -556,25 +561,6 @@
                   }"
                 ></div>
               </div>
-            </div>
-          </div>
-
-          <div v-if="generatedBadgeImage" class="space-y-2">
-            <span class="text-[10px] font-bold text-slate-400 dark:text-slate-550 uppercase tracking-wide flex items-center gap-1">
-              <font-awesome-icon :icon="['fas', 'wand-magic-sparkles']" class="text-indigo-500 text-[10px]" />
-              <span>✨ AI 专属核心透明贴纸 (Generative Custom Crest)</span>
-            </span>
-            <div class="relative flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-955 p-4 border border-slate-150 dark:border-slate-850 rounded-xl space-y-2.5">
-              <img :src="generatedBadgeImage" class="w-24 h-24 object-contain drop-shadow-md" />
-              
-              <button 
-                @click="applyGeneratedBadgeImage"
-                type="button"
-                class="py-1 px-3 bg-indigo-600 hover:bg-indigo-755 text-white font-bold rounded-lg text-[9.5px] shadow-sm cursor-pointer transition-all"
-              >
-                将此核心专属贴纸投射到正面
-              </button>
-              <span class="absolute bottom-1 right-2 text-[7.5px] text-slate-400 select-none">SVG Badge Preview</span>
             </div>
           </div>
 
@@ -1132,7 +1118,6 @@ const selectedConcept = ref(null);
 const selectingConceptId = ref(null);
 const isSelectingConcept = ref(false);
 const localLibraryMatches = ref([]);
-const generatedBadgeImage = ref(null);
 
 const requireLoginForAI = () => {
   if (userStore.isLoggedIn) return true;
@@ -1708,36 +1693,6 @@ const applySingleText = (txt) => {
   }
 };
 
-// Helper for image transparent badge placement
-const applyGeneratedBadgeImage = async () => {
-  if (!generatedBadgeImage.value) return;
-  const editor = props.world.getSvgEditorByType(props.modelType);
-  if (!editor) return;
-
-  const W = editor.canvas.getWidth() || 720;
-  const H = editor.canvas.getHeight() || 720;
-
-  try {
-    const imgObj = await editor.addLogo(generatedBadgeImage.value, {
-      left: W * 0.5,
-      top: H * 0.48
-    });
-    if (imgObj) {
-      imgObj.set({
-        scaleX: imgObj.scaleX * 0.95,
-        scaleY: imgObj.scaleY * 0.95,
-      });
-      editor.canvas.requestRenderAll();
-      props.currentRenderData.logos.unshift({ id: imgObj.id, url: generatedBadgeImage.value });
-      editor.markTextureNeedsUpdate();
-      toast.success('已应用专属核心透明 PNG 徽章到胸部正中！');
-    }
-  } catch (err) {
-    console.error('Failed to add transparent custom badge:', err);
-    toast.error('贴纸投射失败。');
-  }
-};
-
 // Select a local matching SVG and upload into canvas
 const selectLocalLibraryItem = (item) => {
   if (!item || !item.svgUrl) return;
@@ -1878,7 +1833,6 @@ const triggerAIGeneration = async () => {
   conceptResult.value = null;
   selectedConcept.value = null;
   localLibraryMatches.value = [];
-  generatedBadgeImage.value = null;
 
   try {
     currentLoadingStep.value = 'Agent 正在读取球衣模板，并通过设计工具生成可编辑图层...';
@@ -1912,7 +1866,6 @@ const triggerAIGeneration = async () => {
       ...designDocument.layers,
       jerseyColors: designDocument.layers.colorControls,
     };
-    generatedBadgeImage.value = aiResponse.result.generatedBadgeImage || null;
     localLibraryMatches.value = aiResponse.result.decals
       ?.flatMap((decal) => decal.localMatches || []) || [];
 
@@ -1939,7 +1892,6 @@ const selectDesignConcept = async (concept) => {
   selectedConcept.value = concept;
   aiDesignResult.value = null;
   aiDesignDocument.value = null;
-  generatedBadgeImage.value = null;
   currentLoadingStep.value = '正在根据所选概念生成最终可编辑设计数据...';
 
   try {
@@ -1980,7 +1932,6 @@ const selectDesignConcept = async (concept) => {
       ...designDocument.layers,
       jerseyColors: designDocument.layers.colorControls,
     };
-    generatedBadgeImage.value = aiResponse.result.design.generatedBadgeImage || null;
     localLibraryMatches.value = aiResponse.result.design.decals
       ?.flatMap((decal) => decal.localMatches || []) || [];
     conceptResult.value = {
@@ -2189,37 +2140,21 @@ const applyDesignToJersey = async () => {
   }
 
   // 7. Decals Placement
-  console.info('[AI Design] Applying decals:', {
+  console.info('[AI Design] Applying generated decal assets:', {
     count: result.decals?.length || 0,
-    generatedBadgeImageAvailable: Boolean(generatedBadgeImage.value),
+    ready: (result.decals || []).filter((decal) => decal.status === 'completed' && decal.assetUrl).length,
   });
   if (Array.isArray(result.decals) && result.decals.length) {
-    let generatedBadgeUsed = false;
     for (const decal of result.decals) {
       const leftRatio = decal.leftRatio !== undefined ? decal.leftRatio : 0.5;
       const topRatio = decal.topRatio !== undefined ? decal.topRatio : 0.5;
       const scaleVal = decal.scale !== undefined ? decal.scale : 0.6;
-
-      let src = decal.assetUrl || null;
-      let sourceType = src ? 'decal.assetUrl' : 'none';
-
-      // The generated badge endpoint currently returns one image asset.
-      // Consume it once; other decals must use their own matched library asset.
-      if (!src && decal.role === 'primary_badge' && generatedBadgeImage.value && !generatedBadgeUsed) {
-        src = generatedBadgeImage.value;
-        sourceType = 'generatedBadgeImage';
-        generatedBadgeUsed = true;
-      } else if (!src && decal.localMatches?.[0]?.svgUrl) {
-        src = decal.localMatches[0].svgUrl;
-        sourceType = 'localMatches';
-      }
-
-      if (!src) {
-        console.warn('[AI Design] Skipped decal: no usable image source.', {
+      const src = decal.assetUrl || null;
+      if (!src || decal.status === 'failed' || decal.status === 'not_requested') {
+        console.warn('[AI Design] Skipped decal without a generated asset:', {
           role: decal.role,
           targetSlotId: decal.targetSlotId,
-          hasGeneratedBadgeImage: Boolean(generatedBadgeImage.value),
-          localMatchCount: decal.localMatches?.length || 0,
+          status: decal.status || 'missing_asset',
           decal,
         });
         continue;
@@ -2234,7 +2169,7 @@ const applyDesignToJersey = async () => {
           console.warn('[AI Design] addLogo returned no object for decal:', {
             role: decal.role,
             targetSlotId: decal.targetSlotId,
-            sourceType,
+            sourceType: 'decal.assetUrl',
           });
           continue;
         }
@@ -2249,7 +2184,7 @@ const applyDesignToJersey = async () => {
         console.info('[AI Design] Decal applied:', {
           role: decal.role,
           targetSlotId: decal.targetSlotId,
-          sourceType,
+          sourceType: 'decal.assetUrl',
           objectId: imgObj.id,
         });
       } catch (err) {
