@@ -2316,6 +2316,19 @@ const applyDesignToJersey = async () => {
         top: bodyRect.top + bodyRect.height * y,
       };
 
+      // Font files must be loaded before FabricText measures and renders glyphs.
+      // Otherwise Fabric keeps fallback-font metrics even when fontFamily is set.
+      try {
+        await editor.ensureFontLoaded(textOptions.fontFamily);
+      } catch (fontError) {
+        console.error('[AI Design] Failed to load requested text font:', {
+          fontFamily: textOptions.fontFamily,
+          text: txt.text,
+          error: fontError,
+        });
+        continue;
+      }
+
       const newText = editor._addText(textOptions);
       if (newText) {
         // Text is always the top-most semantic layer and must remain readable.
