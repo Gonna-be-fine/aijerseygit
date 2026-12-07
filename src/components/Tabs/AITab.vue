@@ -1892,7 +1892,8 @@ const triggerAIGeneration = async () => {
       availablePatterns: availablePatterns.value,
       generateCustomDecal: generateCustomDecal.value,
     }, {
-      timeout: 300000,
+      // Full design may include a slow local ComfyUI generation; allow up to 10 minutes.
+      timeout: 600000,
     });
 
     syncPointsBalance(aiResponse.pointsBalance);
