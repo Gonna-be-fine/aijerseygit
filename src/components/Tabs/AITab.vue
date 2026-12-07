@@ -2026,13 +2026,33 @@ const applyDesignToJersey = async () => {
 
   // 1. Colors Apply
   if (result.jerseyColors) {
-    props.currentRenderData.colors.forEach((part) => {
-      const aiColor = result.jerseyColors[part.id];
-      if (aiColor) {
-        part.color = aiColor;
-        editor.setColor(part.id, aiColor);
+    const colorParts = props.currentRenderData.colors || [];
+    const knownColorIds = new Set(colorParts.map((part) => part.id));
+    const appliedRegionColors = [];
+
+    // Keep legacy COLOUR_* controls working, but also accept physical SVG region IDs
+    // returned by the backend (e.g. FRONT_BODY, LEFT_SLEEVE, COLLAR).
+    for (const [regionId, aiColor] of Object.entries(result.jerseyColors)) {
+      if (typeof aiColor !== 'string' || !aiColor) continue;
+      const targetObject = editor.canvas.getObjects().find((object) => object.id === regionId);
+      if (!targetObject) {
+        console.warn('[AI Design] Color target does not exist on Fabric canvas:', regionId);
+        continue;
       }
-    });
+
+      const applied = editor.setColor(regionId, aiColor);
+      if (!applied) continue;
+
+      const existingPart = colorParts.find((part) => part.id === regionId);
+      if (existingPart) {
+        existingPart.color = aiColor;
+      } else {
+        colorParts.push({ id: regionId, color: aiColor });
+      }
+      appliedRegionColors.push({ regionId, color: aiColor });
+    }
+
+    console.info('[AI Design] Applied editable region colors:', appliedRegionColors);
 
     if (syncPantColor.value && isSuitProduct.value && props.renderData) {
       const pantData = props.renderData.find(v => v.type === 'pant');
@@ -2040,9 +2060,8 @@ const applyDesignToJersey = async () => {
       if (pantData && pantEditor) {
         pantData.colors.forEach((part) => {
           const aiColor = result.jerseyColors[part.id];
-          if (aiColor) {
+          if (aiColor && pantEditor.setColor(part.id, aiColor)) {
             part.color = aiColor;
-            pantEditor.setColor(part.id, aiColor);
           }
         });
       }
@@ -2328,8 +2347,8 @@ const applyDesignToJersey = async () => {
     }
   }
 
-  editor.canvas.requestRenderAll();
-
+  // Flush Fabric's draw synchronously before marking the Three.js texture dirty.
+  editor.canvas.renderAll();
   editor.markTextureNeedsUpdate();
   emit('save-history', '应用 AI 设计方案');
 
