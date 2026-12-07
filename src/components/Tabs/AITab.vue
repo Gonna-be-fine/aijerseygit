@@ -2149,7 +2149,10 @@ const applyDesignToJersey = async () => {
     for (const decal of result.decals) {
       const leftRatio = decal.leftRatio !== undefined ? decal.leftRatio : 0.5;
       const topRatio = decal.topRatio !== undefined ? decal.topRatio : 0.5;
-      const scaleVal = decal.scale !== undefined ? decal.scale : 0.6;
+      // AI decal scales are intentionally conservative: addLogo already fits
+      // an image to 1/8 of the canvas, so large model values must not amplify it.
+      const requestedScale = Number.isFinite(Number(decal.scale)) ? Number(decal.scale) : 0.6;
+      const scaleVal = Math.min(1, Math.max(0.1, requestedScale)) * 0.65;
       const src = decal.assetUrl || null;
       if (!src || decal.status === 'failed' || decal.status === 'not_requested') {
         console.warn('[AI Design] Skipped decal without a generated asset:', {
@@ -2162,7 +2165,16 @@ const applyDesignToJersey = async () => {
       }
 
       try {
-        const imgObj = await editor.addLogo(src, {
+        // Generated decals are usually white-backed. Reuse the existing
+        // edge-connected white-background removal before placing them.
+        let decalImageSrc = src;
+        try {
+          decalImageSrc = await makeWhiteBackgroundTransparent(src);
+        } catch (removeBackgroundError) {
+          console.warn('[AI Design] Decal background removal failed; using original image:', removeBackgroundError);
+        }
+
+        const imgObj = await editor.addLogo(decalImageSrc, {
           left: W * leftRatio,
           top: H * topRatio,
         });
@@ -2181,7 +2193,7 @@ const applyDesignToJersey = async () => {
         });
         // Keep semantic decals above panel artwork, overlays, and trim layers.
         editor.canvas.bringObjectToFront?.(imgObj);
-        props.currentRenderData.logos.unshift({ id: imgObj.id, url: src });
+        props.currentRenderData.logos.unshift({ id: imgObj.id, url: decalImageSrc, originalUrl: src });
         console.info('[AI Design] Decal applied:', {
           role: decal.role,
           targetSlotId: decal.targetSlotId,
