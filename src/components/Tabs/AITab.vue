@@ -1123,7 +1123,7 @@ const aiDesignResult = ref(null);
 const aiDesignDocument = ref(null);
 const garmentDesignPlan = ref(null);
 const isCompilingDesignPlan = ref(false);
-const pendingDesignAssets = ref({ panelImages: [], decals: [] });
+const pendingDesignAssets = ref({ panelImages: [], decals: [], patterns: [] });
 const conceptResult = ref(null);
 const selectedConcept = ref(null);
 const selectingConceptId = ref(null);
@@ -1911,11 +1911,12 @@ const compileDesignPlan = async () => {
       ...designDocument.layers,
       jerseyColors: designDocument.layers.colorControls,
     };
-    pendingDesignAssets.value = compiled.pendingAssets || { panelImages: [], decals: [] };
+    pendingDesignAssets.value = compiled.pendingAssets || { panelImages: [], decals: [], patterns: [] };
 
     const pendingCount =
       (pendingDesignAssets.value.panelImages?.length || 0) +
-      (pendingDesignAssets.value.decals?.length || 0);
+      (pendingDesignAssets.value.decals?.length || 0) +
+      (pendingDesignAssets.value.patterns?.length || 0);
     toast.success(
       pendingCount
         ? `设计图层已转换；还有 ${pendingCount} 个图像素材待生成，其他图层可以预览应用。`
@@ -2154,7 +2155,7 @@ const applyDesignToJersey = async () => {
       throw new Error('当前 FabricEditor 未提供 addPanelOverlays，无法应用大面积色块。');
     }
 
-    for (const regionId of ['FRONT_BODY', 'BACK_BODY']) {
+    for (const regionId of ['FRONT_BODY', 'BACK_BODY', 'LEFT_SLEEVE', 'RIGHT_SLEEVE', 'COLLAR']) {
       const prefix = `ai-panel-${regionId.toLowerCase()}-`;
       editor.canvas.getObjects()
         .filter((object) => typeof object.id === 'string' && object.id.startsWith(prefix))
