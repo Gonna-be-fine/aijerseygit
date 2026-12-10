@@ -318,6 +318,11 @@
         </div>
       </div>
 
+      <GarmentDesignPlanPanel
+        v-if="garmentDesignPlan && !isGenerating"
+        :plan="garmentDesignPlan"
+      />
+
       <!-- Design Outputs / Interactive Sketchbook -->
       <div 
         v-if="aiDesignResult && !isGenerating" 
@@ -1075,6 +1080,7 @@ import { useUserStore } from '../../stores/userStore';
 import { PatternPresets } from '../../configs/patterns';
 import { makeWhiteBackgroundTransparent } from '../../utils/removeBackground';
 import { normalizeJerseyDesignDocument } from '../../world/editor/JerseyDesignDocument';
+import GarmentDesignPlanPanel from './GarmentDesignPlanPanel.vue';
 
 const props = defineProps({
   currentRenderData: Object,
@@ -1113,6 +1119,7 @@ const isSuitProduct = computed(() => {
 
 const aiDesignResult = ref(null);
 const aiDesignDocument = ref(null);
+const garmentDesignPlan = ref(null);
 const conceptResult = ref(null);
 const selectedConcept = ref(null);
 const selectingConceptId = ref(null);
@@ -1830,53 +1837,46 @@ const triggerAIGeneration = async () => {
   isGenerating.value = true;
   aiDesignResult.value = null;
   aiDesignDocument.value = null;
+  garmentDesignPlan.value = null;
   conceptResult.value = null;
   selectedConcept.value = null;
   localLibraryMatches.value = [];
 
   try {
-    currentLoadingStep.value = 'Agent 正在读取球衣模板，并通过设计工具生成可编辑图层...';
-    const aiResponse = await post('/ai/design', {
-      // Omit workflow: the backend default route runs the tool-driven design agent.
+    currentLoadingStep.value = 'AI 正在分析设计理念、色彩系统和各板片之间的视觉关系...';
+    const existingTexts = (props.currentRenderData?.texts || [])
+      .map((item) => item?.text)
+      .filter((value) => typeof value === 'string' && value.trim());
+    const requiredTexts = [...new Set([
+      activeTeamName.value,
+      ...existingTexts,
+    ].filter((value) => typeof value === 'string' && value.trim()))];
+
+    const aiResponse = await post('/ai/design-plan', {
       prompt: userPrompt.value.trim(),
-      productType: 'jersey',
-      primaryText: activeTeamName.value || undefined,
-      availableColorParts: availableColorParts.value,
-      currentColors: currentColors.value,
-      availablePatterns: availablePatterns.value,
-      generateCustomDecal: generateCustomDecal.value,
+      productType: props.currentProduct?.productType || 'basketball',
+      requiredTexts,
     }, {
-      // Full design may include a slow local ComfyUI generation; allow up to 10 minutes.
-      timeout: 600000,
+      timeout: 180000,
     });
 
-    syncPointsBalance(aiResponse.pointsBalance);
-    if (!aiResponse.result?.designDocument) {
-      throw new Error('后端未返回标准设计文档 designDocument，请检查 /ai/design 响应及 Agent 日志。');
+    const plan = aiResponse?.result?.plan || aiResponse?.result || aiResponse;
+    if (
+      !plan ||
+      plan.schemaVersion !== 1 ||
+      !plan.concept ||
+      !plan.visualSystem ||
+      !Array.isArray(plan.regions) ||
+      !Array.isArray(plan.identityElements)
+    ) {
+      throw new Error('后端未返回有效的 GarmentDesignPlan（schemaVersion 1）。');
     }
 
-    const designDocument = normalizeJerseyDesignDocument(
-      aiResponse.result.designDocument,
-      aiResponse.result,
-    );
-
-    aiDesignDocument.value = designDocument;
-    aiDesignResult.value = {
-      ...aiResponse.result,
-      ...designDocument.layers,
-      jerseyColors: designDocument.layers.colorControls,
-    };
-    localLibraryMatches.value = aiResponse.result.decals
-      ?.flatMap((decal) => decal.localMatches || []) || [];
-
-    toast.success(
-      aiResponse.costPoints > 0
-        ? `已生成可编辑设计数据，消耗 ${aiResponse.costPoints} 积分`
-        : '已生成可编辑设计数据',
-    );
+    garmentDesignPlan.value = plan;
+    toast.success('结构化设计方案已生成，可以查看各板片与身份元素的设计决策');
   } catch (error) {
-    console.error('AI tool-driven design generation failed:', error);
-    handleAIRequestError(error, 'AI 可编辑设计生成失败，请检查后端日志后重试。');
+    console.error('[Garment Design Plan] generation failed:', error);
+    handleAIRequestError(error, 'AI 设计方案生成失败，请检查后端日志。');
   } finally {
     isGenerating.value = false;
     currentLoadingStep.value = '';
