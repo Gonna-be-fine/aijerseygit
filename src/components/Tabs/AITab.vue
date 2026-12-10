@@ -340,6 +340,16 @@
         </div>
 
         <div class="p-4 space-y-4">
+          <div
+            v-if="pendingDesignAssets.panelImages?.length || pendingDesignAssets.decals?.length || pendingDesignAssets.patterns?.length"
+            class="p-2.5 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/20 text-[9px] text-amber-800 dark:text-amber-300"
+          >
+            尚未生成的素材：
+            <span v-if="pendingDesignAssets.panelImages?.length">板片图像 {{ pendingDesignAssets.panelImages.length }} 项；</span>
+            <span v-if="pendingDesignAssets.patterns?.length">重复纹理 {{ pendingDesignAssets.patterns.length }} 项；</span>
+            <span v-if="pendingDesignAssets.decals?.length">徽章 {{ pendingDesignAssets.decals.length }} 项。</span>
+            目前可先应用已转换的底色、矢量覆盖与文字。
+          </div>
           <!-- Rationale & Vibe Breakdown -->
           <div class="space-y-1.5">
             <span class="text-[10px] font-bold text-slate-400 dark:text-slate-505 uppercase tracking-wide block">💡 方案美学构思 (Design Concept)</span>
@@ -361,21 +371,21 @@
             <!-- Miniature blueprint SVG of a sports shirt -->
             <svg class="w-32 h-32 text-slate-300 dark:text-slate-800" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="1.2">
               <!-- Main Jersey body outline -->
-              <path d="M15,25 L35,15 L45,21 L55,21 L65,15 L85,25 L78,45 L72,42 L72,85 L28,85 L28,42 L22,45 Z" :fill="aiDesignResult.jerseyColors?.COLOUR_BASE || '#eceff1'" stroke-linejoin="round" />
+              <path d="M15,25 L35,15 L45,21 L55,21 L65,15 L85,25 L78,45 L72,42 L72,85 L28,85 L28,42 L22,45 Z" :fill="aiDesignResult.jerseyColors?.FRONT_BODY || '#eceff1'" stroke-linejoin="round" />
               <!-- Inner collar detailing -->
-              <path d="M45,21 Q50,26 55,21" :stroke="aiDesignResult.jerseyColors?.COLOUR_SECONDARY || '#37474f'" stroke-width="2" />
+              <path d="M45,21 Q50,26 55,21" :stroke="aiDesignResult.jerseyColors?.COLLAR || '#37474f'" stroke-width="2" />
               <!-- Left shoulder accent line -->
-              <path d="M15,25 L28,42" :stroke="aiDesignResult.jerseyColors?.COLOUR_PRIMARY || '#ffa000'" stroke-width="1.5" />
+              <path d="M15,25 L28,42" :stroke="aiDesignResult.jerseyColors?.LEFT_SLEEVE || '#ffa000'" stroke-width="1.5" />
               <!-- Right shoulder accent line -->
-              <path d="M85,25 L72,42" :stroke="aiDesignResult.jerseyColors?.COLOUR_PRIMARY || '#ffa000'" stroke-width="1.5" />
+              <path d="M85,25 L72,42" :stroke="aiDesignResult.jerseyColors?.LEFT_SLEEVE || '#ffa000'" stroke-width="1.5" />
               <!-- Sleeve bands -->
-              <line x1="16" y1="28" x2="23" y2="33" :stroke="aiDesignResult.jerseyColors?.COLOUR_HEM || '#37474f'" stroke-width="2" />
-              <line x1="84" y1="28" x2="77" y2="33" :stroke="aiDesignResult.jerseyColors?.COLOUR_HEM || '#37474f'" stroke-width="2" />
+              <line x1="16" y1="28" x2="23" y2="33" :stroke="aiDesignResult.jerseyColors?.RIGHT_SLEEVE || '#37474f'" stroke-width="2" />
+              <line x1="84" y1="28" x2="77" y2="33" :stroke="aiDesignResult.jerseyColors?.RIGHT_SLEEVE || '#37474f'" stroke-width="2" />
               <!-- Hem band -->
-              <line x1="28" y1="84" x2="72" y2="84" :stroke="aiDesignResult.jerseyColors?.COLOUR_HEM || '#37474f'" stroke-width="2.5" />
+              <line x1="28" y1="84" x2="72" y2="84" :stroke="aiDesignResult.jerseyColors?.RIGHT_SLEEVE || '#37474f'" stroke-width="2.5" />
               
               <!-- Schematic Label Placements -->
-              <text v-for="t in aiDesignResult.texts" :key="t.text" :x="50" :y="t.topRatio ? t.topRatio * 100 - 10 : 58" text-anchor="middle" class="text-[6px] font-bold fill-slate-500 dark:fill-slate-400 pointer-events-none tracking-widest uppercase">
+              <text v-for="t in aiDesignResult.texts" :key="t.text" :x="50" :y="Number.isFinite(t.y) ? t.y * 100 - 10 : 58" text-anchor="middle" class="text-[6px] font-bold fill-slate-500 dark:fill-slate-400 pointer-events-none tracking-widest uppercase">
                 "{{ t.text }}"
               </text>
               <circle v-for="(d, index) in aiDesignResult.decals" :key="d.id || `${d.role}-${index}`" :cx="d.leftRatio ? d.leftRatio * 100 : 50" :cy="d.topRatio ? d.topRatio * 100 - 10 : 42" r="3" class="fill-indigo-500/25 stroke-indigo-500 pointer-events-none" />
