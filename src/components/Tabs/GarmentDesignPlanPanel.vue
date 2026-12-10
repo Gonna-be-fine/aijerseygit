@@ -108,9 +108,19 @@
         </div>
       </section>
 
-      <div class="p-3 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/20">
-        <p class="text-[10px] font-bold text-amber-800 dark:text-amber-300">当前阶段：设计方案已生成，尚未转换为可渲染图层</p>
-        <p class="text-[9px] leading-relaxed text-amber-700/90 dark:text-amber-400/90 mt-1">这里展示的是设计师的结构化决策。下一步需要将每个表面元素转换为模板坐标、Overlay / Pattern / Panel Image 参数，再交给 Fabric 编辑器渲染；不会把自然语言描述直接当成坐标使用。</p>
+      <div class="p-3 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/20 space-y-2">
+        <div>
+          <p class="text-[10px] font-bold text-amber-800 dark:text-amber-300">{{ compiling ? '正在转换为可编辑图层…' : '下一步：转换为现有编辑器图层' }}</p>
+          <p class="text-[9px] leading-relaxed text-amber-700/90 dark:text-amber-400/90 mt-1">转换器会复用现有 JerseyDesignDocument、Overlay、Pattern、Panel Image 和 Text 数据结构。自然语言位置描述会结合真实模板边界转成坐标，不会直接交给 Fabric 猜测。</p>
+        </div>
+        <button
+          type="button"
+          :disabled="compiling"
+          @click="$emit('compile')"
+          class="w-full rounded-lg px-3 py-2 text-[10px] font-bold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-wait"
+        >
+          {{ compiling ? '正在生成图层坐标…' : '转换为可编辑设计图层' }}
+        </button>
       </div>
     </div>
   </section>
@@ -124,7 +134,13 @@ const props = defineProps({
     type: Object,
     required: true,
   },
+  compiling: {
+    type: Boolean,
+    default: false,
+  },
 });
+
+defineEmits(['compile']);
 
 const surfaceElementCount = computed(() =>
   (props.plan?.regions || []).reduce((count, region) => count + (region.elements?.length || 0), 0),
