@@ -321,6 +321,8 @@
       <GarmentDesignPlanPanel
         v-if="garmentDesignPlan && !isGenerating"
         :plan="garmentDesignPlan"
+        :compiling="isCompilingDesignPlan"
+        @compile="compileDesignPlan"
       />
 
       <!-- Design Outputs / Interactive Sketchbook -->
@@ -1120,6 +1122,8 @@ const isSuitProduct = computed(() => {
 const aiDesignResult = ref(null);
 const aiDesignDocument = ref(null);
 const garmentDesignPlan = ref(null);
+const isCompilingDesignPlan = ref(false);
+const pendingDesignAssets = ref({ panelImages: [], decals: [] });
 const conceptResult = ref(null);
 const selectedConcept = ref(null);
 const selectingConceptId = ref(null);
@@ -1879,6 +1883,49 @@ const triggerAIGeneration = async () => {
     handleAIRequestError(error, 'AI 设计方案生成失败，请检查后端日志。');
   } finally {
     isGenerating.value = false;
+    currentLoadingStep.value = '';
+  }
+};
+
+const compileDesignPlan = async () => {
+  if (!garmentDesignPlan.value || isCompilingDesignPlan.value) return;
+  if (!requireLoginForAI()) return;
+
+  isCompilingDesignPlan.value = true;
+  currentLoadingStep.value = '正在将设计决策转换为模板坐标与现有 Fabric 图层…';
+  try {
+    const response = await post('/ai/design-plan/compile', {
+      plan: garmentDesignPlan.value,
+      productType: props.currentProduct?.productType || 'basketball',
+    }, {
+      timeout: 180000,
+    });
+    const compiled = response?.result || response;
+    if (!compiled?.designDocument) {
+      throw new Error('后端未返回标准 JerseyDesignDocument。');
+    }
+
+    const designDocument = normalizeJerseyDesignDocument(compiled.designDocument);
+    aiDesignDocument.value = designDocument;
+    aiDesignResult.value = {
+      ...designDocument.layers,
+      jerseyColors: designDocument.layers.colorControls,
+    };
+    pendingDesignAssets.value = compiled.pendingAssets || { panelImages: [], decals: [] };
+
+    const pendingCount =
+      (pendingDesignAssets.value.panelImages?.length || 0) +
+      (pendingDesignAssets.value.decals?.length || 0);
+    toast.success(
+      pendingCount
+        ? `设计图层已转换；还有 ${pendingCount} 个图像素材待生成，其他图层可以预览应用。`
+        : '设计方案已转换为可编辑图层，可以应用到当前球衣。',
+    );
+  } catch (error) {
+    console.error('[Garment Design Plan] compilation failed:', error);
+    handleAIRequestError(error, '设计方案转换失败，请检查后端日志。');
+  } finally {
+    isCompilingDesignPlan.value = false;
     currentLoadingStep.value = '';
   }
 };
