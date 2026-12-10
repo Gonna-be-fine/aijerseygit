@@ -802,11 +802,11 @@ class FabricEditor {
         !overlay ||
         typeof overlay.id !== 'string' ||
         !/^[a-z0-9_-]{1,40}$/.test(overlay.id) ||
-        !['FRONT_BODY', 'BACK_BODY'].includes(overlay.regionId) ||
+        !['FRONT_BODY', 'BACK_BODY', 'COLLAR', 'LEFT_SLEEVE', 'RIGHT_SLEEVE'].includes(overlay.regionId) ||
         !/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(overlay.fill || '') ||
         !Array.isArray(overlay.points) ||
         overlay.points.length < 3 ||
-        overlay.points.length > 12 ||
+        overlay.points.length > 32 ||
         overlay.points.some((point) =>
           !Number.isFinite(point?.x) ||
           !Number.isFinite(point?.y) ||
