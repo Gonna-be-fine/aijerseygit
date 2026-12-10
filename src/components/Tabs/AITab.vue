@@ -195,7 +195,7 @@
         class="w-full py-3 px-4 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-505 text-white rounded-xl text-xs font-bold cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:shadow-lg hover:-translate-y-0.5 active:scale-97"
       >
         <font-awesome-icon :icon="['fas', 'wand-magic-sparkles']" />
-        <span>让 AI Agent 直接生成可编辑设计 · {{ aiPointCosts.design }} 积分</span>
+        <span>生成结构化球衣设计方案</span>
       </button>
 
       <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 space-y-2">
