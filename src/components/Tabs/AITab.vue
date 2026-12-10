@@ -1842,6 +1842,7 @@ const triggerAIGeneration = async () => {
   aiDesignResult.value = null;
   aiDesignDocument.value = null;
   garmentDesignPlan.value = null;
+  pendingDesignAssets.value = { panelImages: [], decals: [], patterns: [] };
   conceptResult.value = null;
   selectedConcept.value = null;
   localLibraryMatches.value = [];
