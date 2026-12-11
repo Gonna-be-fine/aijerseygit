@@ -321,8 +321,9 @@
       <GarmentDesignPlanPanel
         v-if="garmentDesignPlan && !isGenerating"
         :plan="garmentDesignPlan"
-        :compiling="isCompilingDesignPlan"
-        @compile="compileDesignPlan"
+        :generating-assets="isGeneratingPlanAssets"
+        :generated-assets="generatedPlanAssets"
+        @generate-assets="generatePlanAssets"
       />
 
       <!-- Design Outputs / Interactive Sketchbook -->
@@ -1141,8 +1142,8 @@ const isSuitProduct = computed(() => {
 const aiDesignResult = ref(null);
 const aiDesignDocument = ref(null);
 const garmentDesignPlan = ref(null);
-const isCompilingDesignPlan = ref(false);
 const isGeneratingPlanAssets = ref(false);
+const generatedPlanAssets = ref([]);
 const pendingDesignAssets = ref({ panelImages: [], decals: [], patterns: [] });
 const conceptResult = ref(null);
 const selectedConcept = ref(null);
@@ -1863,6 +1864,7 @@ const triggerAIGeneration = async () => {
   aiDesignDocument.value = null;
   garmentDesignPlan.value = null;
   pendingDesignAssets.value = { panelImages: [], decals: [], patterns: [] };
+  generatedPlanAssets.value = [];
   conceptResult.value = null;
   selectedConcept.value = null;
   localLibraryMatches.value = [];
@@ -1908,46 +1910,44 @@ const triggerAIGeneration = async () => {
   }
 };
 
-const compileDesignPlan = async () => {
-  if (!garmentDesignPlan.value || isCompilingDesignPlan.value) return;
+const generatePlanAssets = async () => {
+  if (!garmentDesignPlan.value || isGeneratingPlanAssets.value) return;
   if (!requireLoginForAI()) return;
 
-  isCompilingDesignPlan.value = true;
-  currentLoadingStep.value = '正在将设计决策转换为模板坐标与现有 Fabric 图层…';
+  isGeneratingPlanAssets.value = true;
+  generatedPlanAssets.value = [];
   try {
-    const response = await post('/ai/design-plan/compile', {
+    currentLoadingStep.value = '正在直接读取 GarmentDesignPlan 并顺序生成素材…';
+    const response = await post('/ai/design-plan/generate-assets', {
       plan: garmentDesignPlan.value,
-      productType: props.currentProduct?.productType || 'basketball',
+      productType: props.currentProduct?.productType || garmentDesignPlan.value.productType || 'basketball',
     }, {
-      timeout: 180000,
+      timeout: 600000,
     });
-    const compiled = response?.result || response;
-    if (!compiled?.designDocument) {
-      throw new Error('后端未返回标准 JerseyDesignDocument。');
+
+    syncPointsBalance(response.pointsBalance);
+    generatedPlanAssets.value = Array.isArray(response.generatedAssets)
+      ? response.generatedAssets
+      : [];
+    const failed = Array.isArray(response.failedAssets) ? response.failedAssets : [];
+    const generatedCount = generatedPlanAssets.value.length;
+    const totalCost = Number(response.costPoints || 0);
+
+    if (generatedCount && !failed.length) {
+      toast.success(`已根据设计方案生成 ${generatedCount} 项素材，消耗 ${totalCost} 积分。`);
+    } else if (generatedCount) {
+      toast.warning(`已生成 ${generatedCount} 项素材，另有 ${failed.length} 项失败，可查看后端日志。`);
+    } else if (failed.length) {
+      toast.error(`素材生成失败：${failed.length} 项，请检查后端日志。`);
+    } else {
+      toast.info('当前设计方案没有需要生成的图像素材。');
     }
-
-    const designDocument = normalizeJerseyDesignDocument(compiled.designDocument);
-    aiDesignDocument.value = designDocument;
-    aiDesignResult.value = {
-      ...designDocument.layers,
-      jerseyColors: designDocument.layers.colorControls,
-    };
-    pendingDesignAssets.value = compiled.pendingAssets || { panelImages: [], decals: [], patterns: [] };
-
-    const pendingCount =
-      (pendingDesignAssets.value.panelImages?.length || 0) +
-      (pendingDesignAssets.value.decals?.length || 0) +
-      (pendingDesignAssets.value.patterns?.length || 0);
-    toast.success(
-      pendingCount
-        ? `设计图层已转换；还有 ${pendingCount} 个图像素材待生成，其他图层可以预览应用。`
-        : '设计方案已转换为可编辑图层，可以应用到当前球衣。',
-    );
+    if (failed.length) console.warn('[Garment Design Assets] partial failures:', failed);
   } catch (error) {
-    console.error('[Garment Design Plan] compilation failed:', error);
-    handleAIRequestError(error, '设计方案转换失败，请检查后端日志。');
+    console.error('[Garment Design Assets] generation failed:', error);
+    handleAIRequestError(error, '设计素材生成失败，请检查后端日志。');
   } finally {
-    isCompilingDesignPlan.value = false;
+    isGeneratingPlanAssets.value = false;
     currentLoadingStep.value = '';
   }
 };
