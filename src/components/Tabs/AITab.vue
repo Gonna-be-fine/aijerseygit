@@ -2142,6 +2142,11 @@ const applyDesignToJersey = async () => {
       try {
         const image = await editor.addPanelImage(panelImage.assetUrl, panelImage.regionId, {
           fit: panelImage.fit || 'cover',
+          id: panelImage.id,
+          position: panelImage.position,
+          rotation: panelImage.rotation,
+          opacity: panelImage.opacity,
+          zIndex: panelImage.zIndex,
         });
         props.currentRenderData.logos.unshift({
           id: image.id,
