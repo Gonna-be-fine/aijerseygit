@@ -73,6 +73,9 @@ export async function applyDesignDocumentOverlays(document, editor) {
         id: overlay.id,
         fill: overlay.fill,
         scale: 1,
+        rotation: overlay.rotation,
+        opacity: overlay.opacity,
+        zIndex: overlay.zIndex,
       }]);
       created.push(...shapes);
     }
