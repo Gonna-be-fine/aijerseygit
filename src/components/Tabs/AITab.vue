@@ -341,25 +341,6 @@
         </div>
 
         <div class="p-4 space-y-4">
-          <div
-            v-if="pendingDesignAssets.panelImages?.length || pendingDesignAssets.decals?.length || pendingDesignAssets.patterns?.length"
-            class="p-2.5 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/20 text-[9px] text-amber-800 dark:text-amber-300"
-          >
-            尚未生成的素材：
-            <span v-if="pendingDesignAssets.panelImages?.length">板片图像 {{ pendingDesignAssets.panelImages.length }} 项；</span>
-            <span v-if="pendingDesignAssets.patterns?.length">重复纹理 {{ pendingDesignAssets.patterns.length }} 项；</span>
-            <span v-if="pendingDesignAssets.decals?.length">徽章 {{ pendingDesignAssets.decals.length }} 项。</span>
-            目前可先应用已转换的底色、矢量覆盖与文字。
-          </div>
-          <button
-            v-if="pendingDesignAssets.panelImages?.length || pendingDesignAssets.decals?.length || pendingDesignAssets.patterns?.length"
-            type="button"
-            @click="generatePendingDesignAssets"
-            :disabled="isGeneratingPlanAssets"
-            class="w-full rounded-lg px-3 py-2 text-[10px] font-bold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-wait"
-          >
-            {{ isGeneratingPlanAssets ? (currentLoadingStep || '正在生成设计素材…') : '生成剩余素材（按顺序执行）' }}
-          </button>
           <!-- Rationale & Vibe Breakdown -->
           <div class="space-y-1.5">
             <span class="text-[10px] font-bold text-slate-400 dark:text-slate-505 uppercase tracking-wide block">💡 方案美学构思 (Design Concept)</span>
@@ -1144,7 +1125,6 @@ const aiDesignDocument = ref(null);
 const garmentDesignPlan = ref(null);
 const isGeneratingPlanAssets = ref(false);
 const generatedPlanAssets = ref([]);
-const pendingDesignAssets = ref({ panelImages: [], decals: [], patterns: [] });
 const conceptResult = ref(null);
 const selectedConcept = ref(null);
 const selectingConceptId = ref(null);
@@ -1863,7 +1843,6 @@ const triggerAIGeneration = async () => {
   aiDesignResult.value = null;
   aiDesignDocument.value = null;
   garmentDesignPlan.value = null;
-  pendingDesignAssets.value = { panelImages: [], decals: [], patterns: [] };
   generatedPlanAssets.value = [];
   conceptResult.value = null;
   selectedConcept.value = null;
@@ -1943,127 +1922,6 @@ const generatePlanAssets = async () => {
       toast.info('当前设计方案没有需要生成的图像素材。');
     }
     if (failed.length) console.warn('[Garment Design Assets] partial failures:', failed);
-  } catch (error) {
-    console.error('[Garment Design Assets] generation failed:', error);
-    handleAIRequestError(error, '设计素材生成失败，请检查后端日志。');
-  } finally {
-    isGeneratingPlanAssets.value = false;
-    currentLoadingStep.value = '';
-  }
-};
-
-const generatePendingDesignAssets = async () => {
-  if (!aiDesignDocument.value || isGeneratingPlanAssets.value) return;
-  if (!requireLoginForAI()) return;
-
-  const document = JSON.parse(JSON.stringify(aiDesignDocument.value));
-  const pending = pendingDesignAssets.value || { panelImages: [], decals: [], patterns: [] };
-  const failures = [];
-  let generatedCount = 0;
-  isGeneratingPlanAssets.value = true;
-
-  try {
-    // ComfyUI is local and VRAM-limited: generate assets sequentially, never in parallel.
-    for (const item of pending.panelImages || []) {
-      try {
-        currentLoadingStep.value = `正在生成板片图案：${item.regionId}...`;
-        const response = await post('/ai/panel-image', {
-          prompt: item.prompt,
-          targetRegion: item.regionId,
-        }, { timeout: 300000 });
-        syncPointsBalance(response.pointsBalance);
-        const assetUrl = response.result?.assetUrl;
-        if (!assetUrl) throw new Error('后端未返回 assetUrl');
-        const target = document.layers.panelImages.find(layer => layer.id === item.id);
-        if (!target) throw new Error(`设计文档中找不到板片图层：${item.id}`);
-        target.assetUrl = assetUrl;
-        target.aspectRatio = response.result?.aspectRatio;
-        target.fit = response.result?.fit || target.fit || 'cover';
-        generatedCount += 1;
-      } catch (error) {
-        failures.push({ type: 'panel-image', id: item.id, message: error?.message || String(error) });
-      }
-    }
-
-    for (const item of pending.patterns || []) {
-      try {
-        currentLoadingStep.value = `正在生成重复纹理：${item.id}...`;
-        const source = document.layers.patterns.find(layer => layer.id === item.id);
-        if (!source) throw new Error(`设计文档中找不到纹理图层：${item.id}`);
-        const response = await post('/ai/patterns/generate', {
-          brief: String(source.brief || item.brief || '').slice(0, 120),
-          designIdea: source.designIdea || '',
-          productType: document.template?.productType || 'basketball',
-          patternColor: source.patternColor || '#ffffff',
-        }, { timeout: 300000 });
-        syncPointsBalance(response.pointsBalance);
-        const url = response.result?.url;
-        if (!url) throw new Error('后端未返回纹理 SVG');
-        source.url = url;
-        source.source = 'generated_svg';
-        source.generationAttempts = response.result?.generationAttempts;
-        generatedCount += 1;
-      } catch (error) {
-        failures.push({ type: 'pattern', id: item.id, message: error?.message || String(error) });
-      }
-    }
-
-    for (const item of pending.decals || []) {
-      try {
-        currentLoadingStep.value = `正在生成徽章：${item.id}...`;
-        const source = document.layers.decals.find(layer => layer.id === item.id);
-        if (!source) throw new Error(`设计文档中找不到徽章图层：${item.id}`);
-        const palette = document.layers.colorControls || {};
-        const colors = Object.values(palette);
-        const response = await post('/ai/logo', {
-          prompt: source.imagenPrompt || item.prompt,
-          style: 'professional sports team badge',
-          inheritColors: true,
-          baseColor: colors[0] || '#10131C',
-          accentColor: colors[1] || '#FFFFFF',
-          outputFormat: 'png',
-        }, { timeout: 300000 });
-        syncPointsBalance(response.pointsBalance);
-        const assetUrl = response.result?.imageUrl || response.result?.localMatches?.[0]?.svgUrl;
-        if (!assetUrl) throw new Error('后端未返回徽章素材地址');
-        source.assetUrl = assetUrl;
-        source.mimeType = response.result?.imageUrl
-          ? (response.result?.outputFormat === 'svg' ? 'image/svg+xml' : 'image/png')
-          : 'image/svg+xml';
-        source.status = 'completed';
-        generatedCount += 1;
-      } catch (error) {
-        failures.push({ type: 'decal', id: item.id, message: error?.message || String(error) });
-      }
-    }
-
-    aiDesignDocument.value = normalizeJerseyDesignDocument(document);
-    aiDesignResult.value = {
-      ...aiDesignDocument.value.layers,
-      jerseyColors: aiDesignDocument.value.layers.colorControls,
-    };
-    pendingDesignAssets.value = {
-      panelImages: aiDesignDocument.value.layers.panelImages
-        .filter(layer => !layer.assetUrl)
-        .map(layer => ({ id: layer.id, regionId: layer.regionId, prompt: layer.prompt })),
-      decals: aiDesignDocument.value.layers.decals
-        .filter(layer => !layer.assetUrl)
-        .map(layer => ({ id: layer.id, targetSlotId: layer.targetSlotId, prompt: layer.imagenPrompt })),
-      patterns: aiDesignDocument.value.layers.patterns
-        .filter(layer => !layer.url)
-        .map(layer => ({ id: layer.id, targetPartIds: layer.targetPartIds, brief: layer.brief })),
-    };
-
-    const remaining = pendingDesignAssets.value.panelImages.length +
-      pendingDesignAssets.value.decals.length + pendingDesignAssets.value.patterns.length;
-    if (generatedCount > 0) {
-      toast.success(`已生成 ${generatedCount} 个素材${remaining ? `，仍有 ${remaining} 项待重试` : '，全部素材已就绪'}。现在可以应用设计。`);
-    } else if (remaining) {
-      toast.error('本次素材生成未成功，请查看后端日志后重试。');
-    } else {
-      toast.success('所有设计素材已经就绪。');
-    }
-    if (failures.length) console.warn('[Garment Design Assets] generation failures:', failures);
   } catch (error) {
     console.error('[Garment Design Assets] generation failed:', error);
     handleAIRequestError(error, '设计素材生成失败，请检查后端日志。');
