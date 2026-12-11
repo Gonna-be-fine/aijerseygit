@@ -1,0 +1,95 @@
+/**
+ * Applies the unified v2 overlay collection to the existing Fabric template.
+ * All coordinates are local to the target physical region; template geometry
+ * and UVs are never modified.
+ */
+export async function applyDesignDocumentOverlays(document, editor) {
+  if (!document || document.schemaVersion !== 2 || !Array.isArray(document.layers?.overlays)) {
+    throw new Error('Unsupported or invalid JerseyDesignDocument v2.');
+  }
+  if (!editor?.canvas) {
+    throw new Error('FabricEditor canvas is unavailable.');
+  }
+
+  const canvas = editor.canvas;
+  const previousOverlayObjects = canvas.getObjects().filter((object) =>
+    object.designLayerType === 'panel-overlay' ||
+    (typeof object.id === 'string' && object.id.startsWith('ai-region-')),
+  );
+  previousOverlayObjects.forEach((object) => canvas.remove(object));
+
+  const created = [];
+  const overlays = [...document.layers.overlays].sort(
+    (a, b) => (a.zIndex || 0) - (b.zIndex || 0),
+  );
+
+  for (const overlay of overlays) {
+    if (overlay.type === 'image' || overlay.type === 'svg') {
+      const image = await editor.addPanelImage(
+        overlay.asset.url,
+        overlay.regionId,
+        {
+          id: overlay.id,
+          position: overlay.position,
+          fit: overlay.type === 'image' ? overlay.fit : 'contain',
+          rotation: overlay.rotation,
+          opacity: overlay.opacity,
+          zIndex: overlay.zIndex,
+        },
+      );
+      created.push(image);
+      continue;
+    }
+
+    if (overlay.type === 'shape') {
+      if (overlay.shape !== 'polygon' || !Array.isArray(overlay.points) || !overlay.fill) {
+        console.warn('[DesignDocumentRenderer] Skipped unsupported vector overlay:', overlay.id);
+        continue;
+      }
+      const points = overlay.points.map((point) => ({
+        x: overlay.position.x + point.x * overlay.position.width,
+        y: overlay.position.y + point.y * overlay.position.height,
+      }));
+      const shapes = await editor.addPanelOverlays([{
+        id: overlay.id,
+        regionId: overlay.regionId,
+        fill: overlay.fill,
+        description: overlay.description || '',
+        points,
+        rotation: overlay.rotation,
+        opacity: overlay.opacity,
+        zIndex: overlay.zIndex,
+      }]);
+      created.push(...shapes);
+      continue;
+    }
+
+    if (overlay.type === 'template-shape') {
+      if (overlay.sourceRegionId !== overlay.regionId) {
+        console.warn('[DesignDocumentRenderer] Template shape source and clip region differ; skipped:', overlay.id);
+        continue;
+      }
+      const shapes = await editor.addRegionLayers(overlay.sourceRegionId, [{
+        id: overlay.id,
+        fill: overlay.fill,
+        scale: 1,
+      }]);
+      created.push(...shapes);
+    }
+  }
+
+  // Fabric's object stack is authoritative for rendering. Move only the newly
+  // created design overlays, in ascending zIndex order, above the template.
+  if (typeof canvas.moveObjectTo === 'function') {
+    const ordered = [...created].sort(
+      (a, b) => (a.designZIndex || 0) - (b.designZIndex || 0),
+    );
+    ordered.forEach((object) => canvas.moveObjectTo(object, canvas.getObjects().length - 1));
+  }
+
+  canvas.discardActiveObject?.();
+  canvas.requestRenderAll();
+  editor.markTextureNeedsUpdate?.();
+
+  return created;
+}
