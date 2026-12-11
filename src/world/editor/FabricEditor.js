@@ -1088,6 +1088,13 @@ class FabricEditor {
    * Add an AI-generated image as a full-panel artwork layer and clip it to
    * the existing template panel. The garment geometry itself is never changed.
    */
+  /**
+   * Add an image overlay clipped to an existing template region.
+   *
+   * position is normalized to the target region's bounding box (0..1).
+   * fit controls how the source image fills that positioned rectangle.
+   * The template path remains immutable; only a clipped Fabric image is added.
+   */
   async addPanelImage(url, panelId, options = {}) {
     const panel = this.findPanelById(panelId);
     if (!panel) {
@@ -1099,22 +1106,35 @@ class FabricEditor {
 
     const image = await this.loadImage(url);
     const panelRect = panel.getBoundingRect();
-    const panelCenter = panel.getCenterPoint();
+    const position = options.position || { x: 0, y: 0, width: 1, height: 1 };
+    const targetWidth = Math.max(1, panelRect.width * Math.max(0.001, position.width ?? 1));
+    const targetHeight = Math.max(1, panelRect.height * Math.max(0.001, position.height ?? 1));
+    const left = panelRect.left + panelRect.width * (position.x ?? 0) + targetWidth / 2;
+    const top = panelRect.top + panelRect.height * (position.y ?? 0) + targetHeight / 2;
     const imageWidth = Math.max(1, image.width || 1);
     const imageHeight = Math.max(1, image.height || 1);
-    const scale = Math.max(panelRect.width / imageWidth, panelRect.height / imageHeight);
+    const fit = ['contain', 'cover', 'stretch'].includes(options.fit) ? options.fit : 'cover';
+    const scaleX = fit === 'stretch'
+      ? targetWidth / imageWidth
+      : (fit === 'contain'
+        ? Math.min(targetWidth / imageWidth, targetHeight / imageHeight)
+        : Math.max(targetWidth / imageWidth, targetHeight / imageHeight));
+    const scaleY = fit === 'stretch'
+      ? targetHeight / imageHeight
+      : scaleX;
 
     image.set({
-      id: this.getNextLogoId(),
+      id: options.id || this.getNextLogoId(),
       sourceUrl: url,
-      left: panelCenter.x,
-      top: panelCenter.y,
+      left,
+      top,
       originX: 'center',
       originY: 'center',
-      scaleX: scale,
-      scaleY: scale,
-      angle: Number.isFinite(options.angle) ? options.angle : 0,
+      scaleX,
+      scaleY,
+      angle: Number.isFinite(options.rotation) ? options.rotation : (Number.isFinite(options.angle) ? options.angle : 0),
       opacity: Number.isFinite(options.opacity) ? options.opacity : 1,
+      designZIndex: Number.isFinite(options.zIndex) ? options.zIndex : 0,
       selectable: true,
       evented: true,
     });
