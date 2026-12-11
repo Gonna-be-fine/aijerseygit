@@ -135,11 +135,11 @@
         </div>
         <button
           type="button"
-          :disabled="generatingAssets || !hasGeneratableAssets"
+          :disabled="generatingAssets || !hasPendingAssets"
           @click="$emit('generate-assets')"
           class="w-full rounded-lg px-3 py-2 text-[10px] font-bold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-wait"
         >
-          {{ generatingAssets ? '正在按顺序生成素材…' : hasGeneratableAssets ? '直接根据 GarmentDesignPlan 生成素材' : '当前方案没有需要生成的图像素材' }}
+          {{ generatingAssets ? '正在按顺序生成素材…' : hasPendingAssets ? '直接根据 GarmentDesignPlan 生成素材' : hasGeneratableAssets ? '方案素材已全部生成' : '当前方案没有需要生成的图像素材' }}
         </button>
       </div>
     </div>
@@ -166,11 +166,16 @@ const props = defineProps({
 
 defineEmits(['generate-assets']);
 
-const hasGeneratableAssets = computed(() =>
-  (props.plan?.regions || []).some(region =>
-    (region.elements || []).some(element => ['panel-image', 'pattern'].includes(element.type)),
-  ) || (props.plan?.identityElements || []).some(item => item.type === 'decal'),
+const generatableAssetCount = computed(() =>
+  (props.plan?.regions || []).reduce(
+    (count, region) => count + (region.elements || []).filter(element =>
+      ['panel-image', 'pattern'].includes(element.type),
+    ).length,
+    0,
+  ) + (props.plan?.identityElements || []).filter(item => item.type === 'decal').length,
 );
+const hasGeneratableAssets = computed(() => generatableAssetCount.value > 0);
+const hasPendingAssets = computed(() => props.generatedAssets.length < generatableAssetCount.value);
 
 const getGeneratedAsset = (id) => props.generatedAssets.find(asset => asset.id === id) || null;
 
