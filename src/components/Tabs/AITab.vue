@@ -318,14 +318,6 @@
         </div>
       </div>
 
-      <GarmentDesignPlanPanel
-        v-if="garmentDesignPlan && !isGenerating"
-        :plan="garmentDesignPlan"
-        :generating-assets="isGeneratingPlanAssets"
-        :generated-assets="generatedPlanAssets"
-        @generate-assets="generatePlanAssets"
-      />
-
       <!-- Design Outputs / Interactive Sketchbook -->
       <div 
         v-if="aiDesignResult && !isGenerating" 
@@ -1083,7 +1075,6 @@ import { useUserStore } from '../../stores/userStore';
 import { PatternPresets } from '../../configs/patterns';
 import { makeWhiteBackgroundTransparent } from '../../utils/removeBackground';
 import { normalizeJerseyDesignDocument } from '../../world/editor/JerseyDesignDocument';
-import GarmentDesignPlanPanel from './GarmentDesignPlanPanel.vue';
 
 const props = defineProps({
   currentRenderData: Object,
@@ -1122,9 +1113,6 @@ const isSuitProduct = computed(() => {
 
 const aiDesignResult = ref(null);
 const aiDesignDocument = ref(null);
-const garmentDesignPlan = ref(null);
-const isGeneratingPlanAssets = ref(false);
-const generatedPlanAssets = ref([]);
 const conceptResult = ref(null);
 const selectedConcept = ref(null);
 const selectingConceptId = ref(null);
@@ -1842,97 +1830,51 @@ const triggerAIGeneration = async () => {
   isGenerating.value = true;
   aiDesignResult.value = null;
   aiDesignDocument.value = null;
-  garmentDesignPlan.value = null;
-  generatedPlanAssets.value = [];
   conceptResult.value = null;
   selectedConcept.value = null;
   localLibraryMatches.value = [];
 
   try {
-    currentLoadingStep.value = 'AI 正在分析设计理念、色彩系统和各板片之间的视觉关系...';
+    currentLoadingStep.value = 'AI 正在读取球衣模板，并自主完成设计与素材生成...';
     const existingTexts = (props.currentRenderData?.texts || [])
       .map((item) => item?.text)
       .filter((value) => typeof value === 'string' && value.trim());
-    const requiredTexts = [...new Set([
-      activeTeamName.value,
-      ...existingTexts,
-    ].filter((value) => typeof value === 'string' && value.trim()))];
+    const primaryText = activeTeamName.value || existingTexts[0] || undefined;
 
-    const aiResponse = await post('/ai/design-plan', {
+    const aiResponse = await post('/ai/design', {
       prompt: userPrompt.value.trim(),
       productType: props.currentProduct?.productType || 'basketball',
-      requiredTexts,
-    }, {
-      timeout: 180000,
-    });
-
-    const plan = aiResponse?.result?.plan || aiResponse?.result || aiResponse;
-    if (
-      !plan ||
-      plan.schemaVersion !== 1 ||
-      !plan.concept ||
-      !plan.visualSystem ||
-      !Array.isArray(plan.regions) ||
-      !Array.isArray(plan.identityElements)
-    ) {
-      throw new Error('后端未返回有效的 GarmentDesignPlan（schemaVersion 1）。');
-    }
-
-    garmentDesignPlan.value = plan;
-    toast.success('结构化设计方案已生成，可以查看各板片与身份元素的设计决策');
-  } catch (error) {
-    console.error('[Garment Design Plan] generation failed:', error);
-    handleAIRequestError(error, 'AI 设计方案生成失败，请检查后端日志。');
-  } finally {
-    isGenerating.value = false;
-    currentLoadingStep.value = '';
-  }
-};
-
-const generatePlanAssets = async () => {
-  if (!garmentDesignPlan.value || isGeneratingPlanAssets.value) return;
-  if (!requireLoginForAI()) return;
-
-  isGeneratingPlanAssets.value = true;
-  try {
-    currentLoadingStep.value = '正在直接读取 GarmentDesignPlan 并顺序生成素材…';
-    const response = await post('/ai/design-plan/generate-assets', {
-      plan: garmentDesignPlan.value,
-      productType: props.currentProduct?.productType || garmentDesignPlan.value.productType || 'basketball',
-      completedAssetIds: generatedPlanAssets.value.map(asset => asset.id),
+      primaryText,
+      availableColorParts: availableColorParts.value,
+      currentColors: currentColors.value,
+      availablePatterns: availablePatterns.value,
+      generateCustomDecal: generateCustomDecal.value,
     }, {
       timeout: 600000,
     });
 
-    syncPointsBalance(response.pointsBalance);
-    const newlyGeneratedAssets = Array.isArray(response.generatedAssets)
-      ? response.generatedAssets
-      : [];
-    generatedPlanAssets.value = [
-      ...generatedPlanAssets.value.filter(existing =>
-        !newlyGeneratedAssets.some(next => next.id === existing.id),
-      ),
-      ...newlyGeneratedAssets,
-    ];
-    const failed = Array.isArray(response.failedAssets) ? response.failedAssets : [];
-    const generatedCount = generatedPlanAssets.value.length;
-    const totalCost = Number(response.costPoints || 0);
-
-    if (generatedCount && !failed.length) {
-      toast.success(`已根据设计方案生成 ${generatedCount} 项素材，消耗 ${totalCost} 积分。`);
-    } else if (generatedCount) {
-      toast.warning(`已生成 ${generatedCount} 项素材，另有 ${failed.length} 项失败，可查看后端日志。`);
-    } else if (failed.length) {
-      toast.error(`素材生成失败：${failed.length} 项，请检查后端日志。`);
-    } else {
-      toast.info('当前设计方案没有需要生成的图像素材。');
+    syncPointsBalance(aiResponse.pointsBalance);
+    const result = aiResponse?.result;
+    if (!result?.designDocument) {
+      throw new Error('后端未返回可应用的 designDocument，请检查 Agent 执行日志。');
     }
-    if (failed.length) console.warn('[Garment Design Assets] partial failures:', failed);
+
+    const designDocument = normalizeJerseyDesignDocument(result.designDocument, result);
+    aiDesignDocument.value = designDocument;
+    aiDesignResult.value = {
+      ...result,
+      ...designDocument.layers,
+      jerseyColors: designDocument.layers.colorControls,
+    };
+    localLibraryMatches.value = result.decals
+      ?.flatMap((decal) => decal.localMatches || []) || [];
+
+    toast.success('AI 已完成设计和素材生成，可以预览并一键应用到球衣');
   } catch (error) {
-    console.error('[Garment Design Assets] generation failed:', error);
-    handleAIRequestError(error, '设计素材生成失败，请检查后端日志。');
+    console.error('[AI Design] direct agent generation failed:', error);
+    handleAIRequestError(error, 'AI 球衣设计失败，请检查后端日志。');
   } finally {
-    isGeneratingPlanAssets.value = false;
+    isGenerating.value = false;
     currentLoadingStep.value = '';
   }
 };
