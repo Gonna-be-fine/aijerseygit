@@ -767,6 +767,10 @@ class FabricEditor {
         originY: 'center',
         scaleX: (panel.scaleX || 1) * layer.scale,
         scaleY: (panel.scaleY || 1) * layer.scale,
+        angle: Number.isFinite(layer.rotation) ? layer.rotation : 0,
+        opacity: Number.isFinite(layer.opacity) ? layer.opacity : 1,
+        designZIndex: Number.isFinite(layer.zIndex) ? layer.zIndex : 0,
+        designLayerType: 'panel-overlay',
         selectable: true,
         evented: true,
       });
@@ -839,6 +843,7 @@ class FabricEditor {
         angle: Number.isFinite(overlay.rotation) ? overlay.rotation : 0,
         opacity: Number.isFinite(overlay.opacity) ? overlay.opacity : 1,
         designZIndex: Number.isFinite(overlay.zIndex) ? overlay.zIndex : 0,
+        designLayerType: 'panel-overlay',
         objectCaching: false,
         selectable: true,
         evented: true,
@@ -1138,6 +1143,7 @@ class FabricEditor {
       angle: Number.isFinite(options.rotation) ? options.rotation : (Number.isFinite(options.angle) ? options.angle : 0),
       opacity: Number.isFinite(options.opacity) ? options.opacity : 1,
       designZIndex: Number.isFinite(options.zIndex) ? options.zIndex : 0,
+      designLayerType: 'panel-overlay',
       selectable: true,
       evented: true,
     });
