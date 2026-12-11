@@ -2027,7 +2027,9 @@ const generatePendingDesignAssets = async () => {
         const assetUrl = response.result?.imageUrl || response.result?.localMatches?.[0]?.svgUrl;
         if (!assetUrl) throw new Error('后端未返回徽章素材地址');
         source.assetUrl = assetUrl;
-        source.mimeType = response.result?.outputFormat === 'svg' ? 'image/svg+xml' : 'image/png';
+        source.mimeType = response.result?.imageUrl
+          ? (response.result?.outputFormat === 'svg' ? 'image/svg+xml' : 'image/png')
+          : 'image/svg+xml';
         source.status = 'completed';
         generatedCount += 1;
       } catch (error) {
