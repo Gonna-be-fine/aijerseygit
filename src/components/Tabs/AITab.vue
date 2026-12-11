@@ -1870,7 +1870,10 @@ const triggerAIGeneration = async () => {
     localLibraryMatches.value = result.decals
       ?.flatMap((decal) => decal.localMatches || []) || [];
 
-    toast.success('AI 已完成设计和素材生成，可以预览并一键应用到球衣');
+    // The normal workflow is prompt -> Agent tools -> generated assets -> 3D.
+    // Keep the manual apply action available for later re-application, but apply
+    // the first completed design immediately.
+    await applyDesignToJersey();
   } catch (error) {
     console.error('[AI Design] direct agent generation failed:', error);
     handleAIRequestError(error, 'AI 球衣设计失败，请检查后端日志。');
