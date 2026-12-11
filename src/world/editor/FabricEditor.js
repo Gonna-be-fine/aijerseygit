@@ -761,6 +761,8 @@ class FabricEditor {
       shape.set({
         id: objectId,
         fill: layer.fill,
+        stroke: layer.stroke || null,
+        strokeWidth: Number.isFinite(layer.strokeWidth) ? layer.strokeWidth : 0,
         left: center.x,
         top: center.y,
         originX: 'center',
@@ -808,6 +810,8 @@ class FabricEditor {
         !/^[a-z0-9_-]{1,40}$/.test(overlay.id) ||
         !['FRONT_BODY', 'BACK_BODY', 'COLLAR', 'LEFT_SLEEVE', 'RIGHT_SLEEVE'].includes(overlay.regionId) ||
         !/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(overlay.fill || '') ||
+        (overlay.stroke != null && !/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(overlay.stroke)) ||
+        (overlay.strokeWidth != null && (!Number.isFinite(overlay.strokeWidth) || overlay.strokeWidth < 0 || overlay.strokeWidth > 100)) ||
         !Array.isArray(overlay.points) ||
         overlay.points.length < 3 ||
         overlay.points.length > 32 ||
@@ -839,7 +843,8 @@ class FabricEditor {
       const shape = new fabric.Polygon(points, {
         id: objectId,
         fill: overlay.fill,
-        stroke: null,
+        stroke: overlay.stroke || null,
+        strokeWidth: Number.isFinite(overlay.strokeWidth) ? overlay.strokeWidth : 0,
         angle: Number.isFinite(overlay.rotation) ? overlay.rotation : 0,
         opacity: Number.isFinite(overlay.opacity) ? overlay.opacity : 1,
         designZIndex: Number.isFinite(overlay.zIndex) ? overlay.zIndex : 0,
