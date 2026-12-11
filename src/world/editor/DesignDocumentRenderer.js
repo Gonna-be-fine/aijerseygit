@@ -14,7 +14,9 @@ export async function applyDesignDocumentOverlays(document, editor) {
   const canvas = editor.canvas;
   const previousOverlayObjects = canvas.getObjects().filter((object) =>
     object.designLayerType === 'panel-overlay' ||
-    (typeof object.id === 'string' && object.id.startsWith('ai-region-')),
+    (typeof object.id === 'string' && (
+      object.id.startsWith('ai-region-') || object.id.startsWith('ai-panel-')
+    )),
   );
   previousOverlayObjects.forEach((object) => canvas.remove(object));
 
