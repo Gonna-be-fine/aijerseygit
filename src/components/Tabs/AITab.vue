@@ -1957,13 +1957,23 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 const applyDesignToJersey = async () => {
   if (!aiDesignResult.value) return;
 
-  const result = aiDesignDocument.value
+  const v2Document = aiDesignResult.value?.designDocumentV2;
+  const result = v2Document
     ? {
         ...aiDesignResult.value,
-        ...aiDesignDocument.value.layers,
-        jerseyColors: aiDesignDocument.value.layers.colorControls,
+        jerseyColors: v2Document.layers.colorControls,
+        patterns: v2Document.layers.patterns,
+        decals: v2Document.layers.decals,
+        texts: v2Document.layers.texts,
+        designDocumentV2: v2Document,
       }
-    : aiDesignResult.value;
+    : aiDesignDocument.value
+      ? {
+          ...aiDesignResult.value,
+          ...aiDesignDocument.value.layers,
+          jerseyColors: aiDesignDocument.value.layers.colorControls,
+        }
+      : aiDesignResult.value;
   if (!result) {
     toast.error('设计文档尚未准备好，请重新选择概念方案。');
     return;
