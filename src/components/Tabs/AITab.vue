@@ -1894,20 +1894,26 @@ const generatePlanAssets = async () => {
   if (!requireLoginForAI()) return;
 
   isGeneratingPlanAssets.value = true;
-  generatedPlanAssets.value = [];
   try {
     currentLoadingStep.value = '正在直接读取 GarmentDesignPlan 并顺序生成素材…';
     const response = await post('/ai/design-plan/generate-assets', {
       plan: garmentDesignPlan.value,
       productType: props.currentProduct?.productType || garmentDesignPlan.value.productType || 'basketball',
+      completedAssetIds: generatedPlanAssets.value.map(asset => asset.id),
     }, {
       timeout: 600000,
     });
 
     syncPointsBalance(response.pointsBalance);
-    generatedPlanAssets.value = Array.isArray(response.generatedAssets)
+    const newlyGeneratedAssets = Array.isArray(response.generatedAssets)
       ? response.generatedAssets
       : [];
+    generatedPlanAssets.value = [
+      ...generatedPlanAssets.value.filter(existing =>
+        !newlyGeneratedAssets.some(next => next.id === existing.id),
+      ),
+      ...newlyGeneratedAssets,
+    ];
     const failed = Array.isArray(response.failedAssets) ? response.failedAssets : [];
     const generatedCount = generatedPlanAssets.value.length;
     const totalCost = Number(response.costPoints || 0);
