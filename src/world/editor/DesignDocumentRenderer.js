@@ -42,7 +42,7 @@ export async function applyDesignDocumentOverlays(document, editor) {
     }
 
     if (overlay.type === 'shape') {
-      if (overlay.shape !== 'polygon' || !Array.isArray(overlay.points) || !overlay.fill) {
+      if (!Array.isArray(overlay.points) || !overlay.fill) {
         console.warn('[DesignDocumentRenderer] Skipped unsupported vector overlay:', overlay.id);
         continue;
       }
@@ -54,6 +54,8 @@ export async function applyDesignDocumentOverlays(document, editor) {
         id: overlay.id,
         regionId: overlay.regionId,
         fill: overlay.fill,
+        stroke: overlay.stroke,
+        strokeWidth: overlay.strokeWidth,
         description: overlay.description || '',
         points,
         rotation: overlay.rotation,
@@ -72,6 +74,8 @@ export async function applyDesignDocumentOverlays(document, editor) {
       const shapes = await editor.addRegionLayers(overlay.sourceRegionId, [{
         id: overlay.id,
         fill: overlay.fill,
+        stroke: overlay.stroke,
+        strokeWidth: overlay.strokeWidth,
         scale: 1,
         rotation: overlay.rotation,
         opacity: overlay.opacity,
