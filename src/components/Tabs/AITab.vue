@@ -1075,6 +1075,7 @@ import { useUserStore } from '../../stores/userStore';
 import { PatternPresets } from '../../configs/patterns';
 import { makeWhiteBackgroundTransparent } from '../../utils/removeBackground';
 import { normalizeJerseyDesignDocument } from '../../world/editor/JerseyDesignDocument';
+import { applyDesignDocumentOverlays } from '../../world/editor/DesignDocumentRenderer';
 
 const props = defineProps({
   currentRenderData: Object,
@@ -2073,9 +2074,27 @@ const applyDesignToJersey = async () => {
     }
   }
 
+  // V2 owns the complete overlay collection. The v1 fields below remain only
+  // as a fallback for older API responses.
+  if (result.designDocumentV2) {
+    const createdOverlays = await applyDesignDocumentOverlays(result.designDocumentV2, editor);
+    createdOverlays
+      .filter((object) => object.type === 'image')
+      .forEach((image) => {
+        props.currentRenderData.logos.unshift({
+          id: image.id,
+          url: image.sourceUrl,
+          type: 'panel-image',
+          clippedPanelId: image.clippedPanelId,
+        });
+      });
+    props.currentRenderData.panelOverlays = result.designDocumentV2.layers.overlays
+      .filter((overlay) => overlay.type === 'shape');
+  }
+
   // Panel artwork is an independent rectangular image layer clipped to an existing template region.
   // Apply it before decals and editable text so it cannot cover those semantic layers.
-  if (Array.isArray(result.panelImages) && result.panelImages.length) {
+  if (!result.designDocumentV2 && Array.isArray(result.panelImages) && result.panelImages.length) {
     if (typeof editor.addPanelImage !== 'function') {
       throw new Error('当前 FabricEditor 未提供 addPanelImage，无法应用板片图案。');
     }
@@ -2103,7 +2122,7 @@ const applyDesignToJersey = async () => {
   }
 
   // 7. Large non-repeating color blocks (diagonal sashes, chevrons, etc.).
-  if (Array.isArray(result.panelOverlays) && result.panelOverlays.length) {
+  if (!result.designDocumentV2 && Array.isArray(result.panelOverlays) && result.panelOverlays.length) {
     if (typeof editor.addPanelOverlays !== 'function') {
       throw new Error('当前 FabricEditor 未提供 addPanelOverlays，无法应用大面积色块。');
     }
@@ -2121,7 +2140,7 @@ const applyDesignToJersey = async () => {
 
   // 8. Semantic region layers (first supported region: COLLAR).
   // The backend only describes layer parameters; FabricEditor owns geometry and clipping.
-  if (Array.isArray(result.regionLayers) && result.regionLayers.length) {
+  if (!result.designDocumentV2 && Array.isArray(result.regionLayers) && result.regionLayers.length) {
     if (typeof editor.addRegionLayers !== 'function') {
       throw new Error('当前 FabricEditor 未提供 addRegionLayers，无法应用区域图层。');
     }
