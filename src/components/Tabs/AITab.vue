@@ -238,6 +238,93 @@
         <span>{{ isGeneratingAgentPanelDesign ? 'Agent 正在分析区域并生成图案...' : 'Agent 自动分配区域并生成图案 · 8 积分/区域' }}</span>
       </button>
 
+      <!-- Reference image -> editable design ("就按这个做") test entry -->
+      <div class="p-3 rounded-xl border border-dashed border-amber-300 dark:border-amber-800/70 bg-amber-50/40 dark:bg-amber-950/10 space-y-2">
+        <div class="flex items-center justify-between">
+          <h4 class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100">参考图还原测试</h4>
+          <span class="text-[8px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">测试</span>
+        </div>
+        <p class="text-[9px] text-slate-500 dark:text-slate-400">上传一张球衣图片（平铺图或穿着照），后端解析后还原成可编辑设计，并自动应用到当前球衣。</p>
+        <input
+          ref="referenceFileInput"
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          class="block w-full text-[9px] text-slate-500 file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-[9px] file:font-bold file:bg-slate-900 file:text-white"
+          @change="onReferenceFileChange"
+        />
+        <div v-if="referenceImageDataUrl" class="grid grid-cols-2 gap-2">
+          <div>
+            <p class="text-[8px] text-slate-400 mb-1">参考图</p>
+            <img :src="referenceImageDataUrl" alt="参考图" class="w-full rounded-lg border border-slate-200 dark:border-slate-800 object-contain bg-white" />
+          </div>
+          <div v-if="referenceResult" class="text-[9px] text-slate-600 dark:text-slate-300 space-y-1">
+            <p class="text-[8px] text-slate-400">结果</p>
+            <p>{{ referenceResult.message }}</p>
+            <p v-if="referenceResult.compiled">
+              图形库 {{ referenceResult.compiled.graphics?.length || 0 }} 个 ·
+              未覆盖 {{ referenceResult.compiled.unresolved?.length || 0 }} 个
+            </p>
+            <p v-if="referenceResult.design?.referenceArtwork">
+              复杂图案：生成 {{ referenceResult.design.referenceArtwork.generated || 0 }} ·
+              跳过 {{ referenceResult.design.referenceArtwork.skipped?.length || 0 }}
+            </p>
+            <p v-if="referenceResult.timings?.total">总耗时 {{ (referenceResult.timings.total / 1000).toFixed(1) }}s</p>
+          </div>
+        </div>
+        <input
+          v-model="referencePrompt"
+          type="text"
+          maxlength="1000"
+          placeholder="补充说明（可选），例如：参考快船队主场球衣"
+          class="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px]"
+        />
+        <div class="flex flex-wrap gap-3 text-[9px] text-slate-600 dark:text-slate-300">
+          <label class="flex items-center gap-1 cursor-pointer">
+            <input v-model="referenceAnalysisOnly" type="checkbox" />
+            只做视觉解析（不扣分）
+          </label>
+          <label class="flex items-center gap-1 cursor-pointer">
+            <input v-model="referenceSkipArtwork" type="checkbox" />
+            跳过复杂图案生成
+          </label>
+        </div>
+        <button
+          type="button"
+          @click="realizeReferenceImage"
+          :disabled="!referenceImageDataUrl || isRealizingReference"
+          class="w-full py-2 rounded-lg text-[10px] font-bold bg-amber-500 hover:bg-amber-400 text-white transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        >
+          <font-awesome-icon :icon="['fas', 'image']" :spin="isRealizingReference" />
+          <span>{{ isRealizingReference ? '正在解析并还原...' : referenceAnalysisOnly ? '只解析这张图' : `就按这张图做 · ${aiPointCosts.design} 积分` }}</span>
+        </button>
+        <div v-if="referenceResult" class="space-y-1">
+          <details class="text-[9px]">
+            <summary class="cursor-pointer text-slate-500">编译结果 compiled</summary>
+            <pre class="mt-1 p-2 rounded bg-slate-900 text-slate-100 text-[8px] max-h-64 overflow-auto whitespace-pre-wrap">{{ JSON.stringify(referenceResult.compiled, null, 2) }}</pre>
+          </details>
+          <details class="text-[9px]">
+            <summary class="cursor-pointer text-slate-500">视觉解析 visualAnalysis</summary>
+            <pre class="mt-1 p-2 rounded bg-slate-900 text-slate-100 text-[8px] max-h-64 overflow-auto whitespace-pre-wrap">{{ JSON.stringify(referenceResult.visualAnalysis, null, 2) }}</pre>
+          </details>
+          <details v-if="referenceResult.design?.referenceArtwork?.skipped?.length" class="text-[9px]">
+            <summary class="cursor-pointer text-slate-500">跳过的复杂图案</summary>
+            <pre class="mt-1 p-2 rounded bg-slate-900 text-slate-100 text-[8px] max-h-40 overflow-auto whitespace-pre-wrap">{{ JSON.stringify(referenceResult.design.referenceArtwork.skipped, null, 2) }}</pre>
+          </details>
+          <details class="text-[9px]">
+            <summary class="cursor-pointer text-slate-500">耗时 timings</summary>
+            <pre class="mt-1 p-2 rounded bg-slate-900 text-slate-100 text-[8px] whitespace-pre-wrap">{{ JSON.stringify(referenceResult.timings, null, 2) }}</pre>
+          </details>
+          <button
+            v-if="referenceResult.status === 'design_ready'"
+            type="button"
+            @click="applyDesignToJersey"
+            class="w-full py-1.5 rounded-lg text-[9px] font-bold border border-amber-400 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+          >
+            重新应用到球衣
+          </button>
+        </div>
+      </div>
+
       <!-- Concept proposals from the current backend workflow -->
       <div
         v-if="conceptResult?.concepts?.length && !isGenerating"
@@ -1120,6 +1207,15 @@ const selectingConceptId = ref(null);
 const isSelectingConcept = ref(false);
 const localLibraryMatches = ref([]);
 
+// Reference image -> editable design test entry
+const referenceFileInput = ref(null);
+const referenceImageDataUrl = ref('');
+const referencePrompt = ref('');
+const referenceAnalysisOnly = ref(false);
+const referenceSkipArtwork = ref(false);
+const isRealizingReference = ref(false);
+const referenceResult = ref(null);
+
 const requireLoginForAI = () => {
   if (userStore.isLoggedIn) return true;
 
@@ -1947,6 +2043,114 @@ const selectDesignConcept = async (concept) => {
   } finally {
     isSelectingConcept.value = false;
     selectingConceptId.value = null;
+    currentLoadingStep.value = '';
+  }
+};
+
+const REFERENCE_MAX_SIDE = 1600;
+
+const readFileAsDataUrl = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result);
+  reader.onerror = () => reject(reader.error || new Error('读取图片失败'));
+  reader.readAsDataURL(file);
+});
+
+// Large photos only slow down the vision model; scale them down before upload.
+const downscaleDataUrl = (dataUrl, mimeType) => new Promise((resolve) => {
+  const img = new Image();
+  img.onload = () => {
+    const longest = Math.max(img.naturalWidth, img.naturalHeight);
+    if (longest <= REFERENCE_MAX_SIDE) {
+      resolve(dataUrl);
+      return;
+    }
+    const scale = REFERENCE_MAX_SIDE / longest;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    resolve(mimeType === 'image/png' ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.92));
+  };
+  img.onerror = () => resolve(dataUrl);
+  img.src = dataUrl;
+});
+
+const onReferenceFileChange = async (event) => {
+  const file = event.target?.files?.[0];
+  referenceResult.value = null;
+  if (!file) {
+    referenceImageDataUrl.value = '';
+    return;
+  }
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    toast.error('只支持 PNG / JPG / WEBP 图片');
+    event.target.value = '';
+    return;
+  }
+  try {
+    const dataUrl = await readFileAsDataUrl(file);
+    referenceImageDataUrl.value = await downscaleDataUrl(dataUrl, file.type);
+  } catch (error) {
+    console.error('[AI Reference] read image failed:', error);
+    toast.error('读取图片失败，请换一张试试');
+  }
+};
+
+const realizeReferenceImage = async () => {
+  if (!referenceImageDataUrl.value || isRealizingReference.value) return;
+  if (!requireLoginForAI()) return;
+
+  isRealizingReference.value = true;
+  referenceResult.value = null;
+  currentLoadingStep.value = referenceAnalysisOnly.value
+    ? '正在用视觉模型解析参考图...'
+    : '正在解析参考图并还原为可编辑设计（复杂图案会额外调用图片生成）...';
+
+  try {
+    const aiResponse = await post('/ai/realize-image', {
+      imageDataUrl: referenceImageDataUrl.value,
+      prompt: referencePrompt.value.trim() || undefined,
+      productType: 'jersey',
+      primaryText: activeTeamName.value || undefined,
+      analysisOnly: referenceAnalysisOnly.value,
+      skipArtwork: referenceSkipArtwork.value,
+      availableColorParts: availableColorParts.value,
+      currentColors: currentColors.value,
+    }, {
+      timeout: 600000,
+    });
+
+    syncPointsBalance(aiResponse.pointsBalance);
+    const result = aiResponse?.result;
+    referenceResult.value = result || null;
+    console.log('[AI Reference] result:', result);
+
+    if (result?.status === 'analysis_ready') {
+      toast.success('视觉解析完成，可展开查看解析和编译结果');
+      return;
+    }
+    if (result?.status !== 'design_ready' || !result?.designDocument) {
+      throw new Error('后端未返回标准设计文档 designDocument，请检查接口响应。');
+    }
+
+    const designDocument = normalizeJerseyDesignDocument(result.designDocument, result.design);
+    selectedConcept.value = null;
+    aiDesignDocument.value = designDocument;
+    aiDesignResult.value = {
+      ...result.design,
+      ...designDocument.layers,
+      jerseyColors: designDocument.layers.colorControls,
+    };
+    localLibraryMatches.value = result.design?.decals
+      ?.flatMap((decal) => decal.localMatches || []) || [];
+    await applyDesignToJersey();
+    toast.success('已按参考图还原并应用到球衣');
+  } catch (error) {
+    console.error('[AI Reference] realization failed:', error);
+    handleAIRequestError(error, '按参考图还原失败，请检查后端日志。');
+  } finally {
+    isRealizingReference.value = false;
     currentLoadingStep.value = '';
   }
 };
