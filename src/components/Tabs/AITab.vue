@@ -318,11 +318,11 @@
               class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1"
             >
               <p class="text-[8px] text-slate-500">
-                {{ job.id }} · {{ job.side === 'front' ? '正面' : '背面' }} · {{ job.printKind }} · {{ job.mode === 'edit' ? '参考图编辑' : '纯文字生成' }} · 裁剪{{ job.cropSource === 'garment' ? '整件' : job.cropSource === 'element' ? '局部' : '无' }} · {{ (job.elapsedMs / 1000).toFixed(1) }}s
+                {{ job.id }} · {{ job.side === 'front' ? '正面' : '背面' }} · {{ job.printKind }} · {{ job.mode === 'edit' ? '参考图编辑' : '纯文字生成' }} · 裁剪{{ job.cropSource === 'garment' ? '整件' : job.cropSource === 'element' ? '局部' : '无' }}{{ job.occluded ? '（下方被遮挡，已要求延展）' : '' }} · {{ (job.elapsedMs / 1000).toFixed(1) }}s
               </p>
               <p class="text-[8px] text-slate-400">{{ job.description }}</p>
-              <div class="grid grid-cols-2 gap-2">
-                <div class="relative">
+              <div class="grid grid-cols-2 gap-2 items-start">
+                <div class="relative self-start">
                   <img :src="referenceImageDataUrl" alt="参考图" class="w-full block rounded border border-slate-200 dark:border-slate-800" />
                   <div
                     v-if="job.crop"
