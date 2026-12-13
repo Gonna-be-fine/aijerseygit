@@ -318,7 +318,7 @@
               class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1"
             >
               <p class="text-[8px] text-slate-500">
-                {{ job.id }} · {{ job.side === 'front' ? '正面' : '背面' }} · {{ job.printKind }} · {{ job.mode === 'edit-fabric' ? '参考图编辑（预处理）' : job.mode === 'edit' ? '参考图编辑' : '纯文字生成' }} · 裁剪{{ job.cropSource === 'garment' ? '整件' : job.cropSource === 'element' ? '局部' : '无' }}{{ job.occluded ? '（下方被遮挡，已要求延展）' : '' }}{{ job.regionIds?.length > 1 ? ' · 正反面共用' : '' }} · {{ (job.elapsedMs / 1000).toFixed(1) }}s
+                {{ job.id }} · {{ job.side === 'front' ? '正面' : '背面' }} · {{ job.printKind }} · {{ job.mode === 'inpaint' ? '局部重绘（遮罩）' : job.mode === 'edit' ? '参考图编辑' : '纯文字生成' }} · 裁剪{{ job.cropSource === 'garment' ? '整件' : job.cropSource === 'element' ? '局部' : '无' }}{{ job.occluded ? '（下方被遮挡，已要求延展）' : '' }}{{ job.regionIds?.length > 1 ? ' · 正反面共用' : '' }} · {{ (job.elapsedMs / 1000).toFixed(1) }}s
               </p>
               <p class="text-[8px] text-slate-400">{{ job.description }}</p>
               <div class="grid gap-2 items-start" :class="job.inputUrl ? 'grid-cols-3' : 'grid-cols-2'">
@@ -331,8 +331,8 @@
                   ></div>
                 </div>
                 <div v-if="job.inputUrl">
-                  <img :src="job.inputUrl" alt="送给模型的贴图输入" class="w-full rounded border border-slate-200 dark:border-slate-800 bg-white" />
-                  <p class="text-[8px] text-slate-400 mt-0.5">预处理后输入 · 保留 {{ Math.round((job.keptRatio || 0) * 100) }}%</p>
+                  <img :src="job.inputUrl" alt="送给模型的图（紫色 = 重绘区域）" class="w-full rounded border border-slate-200 dark:border-slate-800 bg-white" />
+                  <p class="text-[8px] text-slate-400 mt-0.5">紫色为重绘区域 · 占 {{ Math.round((job.maskedRatio || 0) * 100) }}%</p>
                 </div>
                 <div>
                   <img v-if="job.url" :src="job.url" alt="生成结果" class="w-full rounded border border-slate-200 dark:border-slate-800 bg-white" />
