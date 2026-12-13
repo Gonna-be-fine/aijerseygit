@@ -318,7 +318,7 @@
               class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1"
             >
               <p class="text-[8px] text-slate-500">
-                {{ job.id }} · {{ job.side === 'front' ? '正面' : '背面' }} · {{ job.printKind }} · {{ job.mode === 'edit' ? '参考图编辑' : '纯文字生成' }} · 裁剪{{ job.cropSource === 'garment' ? '整件' : job.cropSource === 'element' ? '局部' : '无' }}{{ job.occluded ? '（下方被遮挡，已要求延展）' : '' }} · {{ (job.elapsedMs / 1000).toFixed(1) }}s
+                {{ job.id }} · {{ job.side === 'front' ? '正面' : '背面' }} · {{ job.printKind }} · {{ job.mode === 'edit-fabric' ? '参考图编辑（预处理）' : job.mode === 'edit' ? '参考图编辑' : '纯文字生成' }} · 裁剪{{ job.cropSource === 'garment' ? '整件' : job.cropSource === 'element' ? '局部' : '无' }}{{ job.occluded ? '（下方被遮挡，已要求延展）' : '' }}{{ job.regionIds?.length > 1 ? ' · 正反面共用' : '' }} · {{ (job.elapsedMs / 1000).toFixed(1) }}s
               </p>
               <p class="text-[8px] text-slate-400">{{ job.description }}</p>
               <div class="grid gap-2 items-start" :class="job.inputUrl ? 'grid-cols-3' : 'grid-cols-2'">
