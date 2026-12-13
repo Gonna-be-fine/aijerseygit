@@ -310,6 +310,33 @@
             <summary class="cursor-pointer text-slate-500">跳过的复杂图案</summary>
             <pre class="mt-1 p-2 rounded bg-slate-900 text-slate-100 text-[8px] max-h-40 overflow-auto whitespace-pre-wrap">{{ JSON.stringify(referenceResult.design.referenceArtwork.skipped, null, 2) }}</pre>
           </details>
+          <div v-if="referenceResult.design?.referenceArtwork?.jobs?.length" class="space-y-2">
+            <p class="text-[9px] font-bold text-slate-500">复杂图案逐项（左：参考图 + 裁剪框，右：生成结果）</p>
+            <div
+              v-for="job in referenceResult.design.referenceArtwork.jobs"
+              :key="job.id"
+              class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1"
+            >
+              <p class="text-[8px] text-slate-500">
+                {{ job.id }} · {{ job.side === 'front' ? '正面' : '背面' }} · {{ job.printKind }} · {{ job.mode === 'edit' ? '参考图编辑' : '纯文字生成' }} · {{ (job.elapsedMs / 1000).toFixed(1) }}s
+              </p>
+              <p class="text-[8px] text-slate-400">{{ job.description }}</p>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="relative">
+                  <img :src="referenceImageDataUrl" alt="参考图" class="w-full block rounded border border-slate-200 dark:border-slate-800" />
+                  <div
+                    v-if="job.crop"
+                    class="absolute border-2 border-rose-500 bg-rose-500/10 pointer-events-none"
+                    :style="{ left: job.crop.x * 100 + '%', top: job.crop.y * 100 + '%', width: job.crop.width * 100 + '%', height: job.crop.height * 100 + '%' }"
+                  ></div>
+                </div>
+                <div>
+                  <img v-if="job.url" :src="job.url" alt="生成结果" class="w-full rounded border border-slate-200 dark:border-slate-800 bg-white" />
+                  <p v-else class="text-[8px] text-rose-500 break-all">{{ job.error || '失败' }}</p>
+                </div>
+              </div>
+            </div>
+          </div>
           <details class="text-[9px]">
             <summary class="cursor-pointer text-slate-500">耗时 timings</summary>
             <pre class="mt-1 p-2 rounded bg-slate-900 text-slate-100 text-[8px] whitespace-pre-wrap">{{ JSON.stringify(referenceResult.timings, null, 2) }}</pre>
