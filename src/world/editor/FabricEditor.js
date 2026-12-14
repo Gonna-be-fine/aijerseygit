@@ -808,7 +808,9 @@ class FabricEditor {
         !overlay ||
         typeof overlay.id !== 'string' ||
         !/^[a-z0-9_-]{1,40}$/.test(overlay.id) ||
-        !['FRONT_BODY', 'BACK_BODY', 'COLLAR', 'LEFT_SLEEVE', 'RIGHT_SLEEVE'].includes(overlay.regionId) ||
+        typeof overlay.regionId !== 'string' ||
+        !/^[A-Z][A-Z0-9_]{0,79}$/.test(overlay.regionId) ||
+        overlay.regionId.startsWith('COLOUR_') ||
         !/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(overlay.fill || '') ||
         (overlay.stroke != null && !/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(overlay.stroke)) ||
         (overlay.strokeWidth != null && (!Number.isFinite(overlay.strokeWidth) || overlay.strokeWidth < 0 || overlay.strokeWidth > 100)) ||

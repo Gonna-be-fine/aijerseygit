@@ -111,6 +111,46 @@ export const ColorPrevList = [
   },
 ];
 
+/**
+ * Semantic physical regions of the "pure" SVG templates (same IDs as the
+ * backend boundary templates). Used for color panel labels.
+ */
+export const GarmentRegionList = [
+  { id: 'FRONT_BODY', name: '前衣身', ename: 'Front Body' },
+  { id: 'BACK_BODY', name: '后衣身', ename: 'Back Body' },
+  { id: 'COLLAR', name: '领口', ename: 'Collar' },
+  { id: 'LEFT_SLEEVE', name: '左侧袖片', ename: 'Left Sleeve' },
+  { id: 'RIGHT_SLEEVE', name: '右侧袖片', ename: 'Right Sleeve' },
+  { id: 'LEFT_PANT', name: '左裤腿', ename: 'Left Leg' },
+  { id: 'RIGHT_PANT', name: '右裤腿', ename: 'Right Leg' },
+];
+
+export const getGarmentRegionName = (id) =>
+  GarmentRegionList.find((item) => item.id === id)?.name ||
+  ColorPrevList.find((item) => item.id === id)?.name ||
+  id;
+
+/**
+ * Color panel entries for SVG-string textures, keyed by template file name.
+ * Colors are the template defaults; Fabric objects keep the real fill.
+ * Pant side stripes / inserts / waistband / cuffs are AI graphics, not template regions.
+ */
+export const TemplateColorRegions = {
+  'basketball-pant-pure.svg': [
+    { id: 'LEFT_PANT', color: '#000000' },
+    { id: 'RIGHT_PANT', color: '#000000' },
+  ],
+};
+
+/**
+ * Manual "整套色彩同步": jersey region -> pant regions. Legacy COLOUR_* IDs
+ * still sync by identical ID on old products. Pant trims are graphics, so
+ * only the base color syncs here.
+ */
+export const SuitPantColorLink = {
+  FRONT_BODY: ['LEFT_PANT', 'RIGHT_PANT'],
+};
+
 export const TextPrevList = [];
 export const DefaultTextItem = {
   text: 'NAME',

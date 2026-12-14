@@ -2,8 +2,12 @@
  * Applies the unified v2 overlay collection to the existing Fabric template.
  * All coordinates are local to the target physical region; template geometry
  * and UVs are never modified.
+ *
+ * options.keepOnTopRegionIds: template regions that sit on top of the
+ * graphic regions in the SVG (e.g. the pant side stripe + leg-opening trim).
+ * They are raised above the new overlays so graphics never cover them.
  */
-export async function applyDesignDocumentOverlays(document, editor) {
+export async function applyDesignDocumentOverlays(document, editor, options = {}) {
   if (!document || document.schemaVersion !== 2 || !Array.isArray(document.layers?.overlays)) {
     throw new Error('Unsupported or invalid JerseyDesignDocument v2.');
   }
@@ -94,6 +98,20 @@ export async function applyDesignDocumentOverlays(document, editor) {
       (a, b) => (a.designZIndex || 0) - (b.designZIndex || 0),
     );
     ordered.forEach((object) => canvas.moveObjectTo(object, canvas.getObjects().length - 1));
+  }
+
+  const keepOnTopRegionIds = Array.isArray(options.keepOnTopRegionIds) ? options.keepOnTopRegionIds : [];
+  for (const regionId of keepOnTopRegionIds) {
+    const region = canvas.getObjectById?.(regionId);
+    if (!region) {
+      console.warn('[DesignDocumentRenderer] keep-on-top region not found:', regionId);
+      continue;
+    }
+    if (typeof canvas.bringObjectToFront === 'function') {
+      canvas.bringObjectToFront(region);
+    } else if (typeof canvas.moveObjectTo === 'function') {
+      canvas.moveObjectTo(region, canvas.getObjects().length - 1);
+    }
   }
 
   canvas.discardActiveObject?.();

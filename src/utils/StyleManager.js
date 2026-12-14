@@ -1,4 +1,4 @@
-import { ColorPrevList, DefaultTextItem } from "../configs";
+import { ColorPrevList, DefaultTextItem, TemplateColorRegions, getGarmentRegionName } from "../configs";
 import { PatternPresets } from "../configs/patterns";
 import { publicPath } from "./publicPath";
 
@@ -55,6 +55,16 @@ class StyleManager {
       }
     })
     return filterObjects
+  }
+
+  /** Color entries for a texture given as an SVG URL (pure templates). */
+  getTemplateColorParams(svgUrl) {
+    const fileName = String(svgUrl || '').split(/[?#]/)[0].split('/').pop();
+    return (TemplateColorRegions[fileName] || []).map((item) => ({
+      id: item.id,
+      name: getGarmentRegionName(item.id),
+      color: item.color,
+    }));
   }
 
   getPatternParams(objects) {
@@ -149,12 +159,15 @@ class StyleManager {
   getRenderFromJson(json) {
     const model = json.scene.model;
     return model.map(v => {
+      const main = v.texture.main;
       return {
         type: v.type,
-        logos: v.texture.main.objects ? this.getImageParams(v.texture.main.objects) : [],
-        texts: v.texture.main.objects ? this.getTextParams(v.texture.main.objects) : [],
-        colors: v.texture.main.objects ? this.getColorParams(v.texture.main.objects) : [],
-        patterns: v.texture.main.objects ? this.getPatternParams(v.texture.main.objects) : [],
+        logos: main.objects ? this.getImageParams(main.objects) : [],
+        texts: main.objects ? this.getTextParams(main.objects) : [],
+        colors: main.objects
+          ? this.getColorParams(main.objects)
+          : (typeof main === 'string' ? this.getTemplateColorParams(main) : []),
+        patterns: main.objects ? this.getPatternParams(main.objects) : [],
       }
     })
   }
