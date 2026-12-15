@@ -153,6 +153,26 @@
         <!-- Option B: Sync Pants color if suit is selected -->
         <template v-if="isSuitProduct">
           <div class="h-px bg-slate-150 dark:bg-slate-800/80 my-1"></div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-col">
+              <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400">AI 设计范围</span>
+              <p class="text-[9px] text-slate-400 dark:text-slate-500 mt-0.5">只改一件时，另一件保持不变并作为参照</p>
+            </div>
+            <div class="flex rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden text-[10px] font-semibold">
+              <button
+                v-for="option in suitScopeOptions"
+                :key="option.value"
+                type="button"
+                @click="suitDesignScope = option.value"
+                :class="[
+                  'px-2 py-1 transition-colors',
+                  suitDesignScope === option.value
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-indigo-500'
+                ]"
+              >{{ option.label }}</button>
+            </div>
+          </div>
           <div class="flex items-center justify-between">
             <div class="flex flex-col">
               <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
@@ -462,15 +482,15 @@
                 <span>● 色彩主张：</span>
                 <span>{{ aiDesignResult.colorsRationale }}</span>
               </div>
-              <div v-if="isSuitProduct && aiDesignResult.pantLink" class="text-[9px] leading-normal border-t border-indigo-150/50 dark:border-indigo-900/40 pt-1.5 space-y-0.5">
-                <template v-if="aiDesignResult.pantLink.status === 'completed'">
-                  <div class="text-emerald-600 dark:text-emerald-400 font-semibold">● 配套球裤（{{ aiDesignResult.pantLink.source === 'agent' ? 'AI 设计' : '按上衣联动' }}）：{{ (aiDesignResult.pantLink.mapped || []).join('，') }}</div>
-                  <div v-if="aiDesignResult.pantLink.agentError" class="text-amber-600 dark:text-amber-400">AI 设计裤子失败，已用联动结果：{{ aiDesignResult.pantLink.agentError }}</div>
-                  <div v-if="aiDesignResult.pantLink.skipped?.length" class="text-slate-400 dark:text-slate-500">
-                    仅保留在上衣：{{ aiDesignResult.pantLink.skipped.map((item) => item.reason).join('；') }}
+              <div v-if="linkedPieceSummaries.length || pieceErrorSummaries.length" class="text-[9px] leading-normal border-t border-indigo-150/50 dark:border-indigo-900/40 pt-1.5 space-y-0.5">
+                <template v-for="item in linkedPieceSummaries" :key="item.pieceId">
+                  <div class="text-emerald-600 dark:text-emerald-400 font-semibold">● {{ item.label }}（{{ item.source === 'agent' ? 'AI 设计' : '按' + item.fromLabel + '联动' }}）：{{ item.mapped.join('，') }}</div>
+                  <div v-if="item.agentError" class="text-amber-600 dark:text-amber-400">AI 设计{{ item.label }}失败，已用联动结果：{{ item.agentError }}</div>
+                  <div v-if="item.skipped.length" class="text-slate-400 dark:text-slate-500">
+                    仅保留在{{ item.fromLabel }}：{{ item.skipped.map((skip) => skip.reason).join('；') }}
                   </div>
                 </template>
-                <div v-else class="text-amber-600 dark:text-amber-400 font-semibold">● 配套球裤生成失败：{{ aiDesignResult.pantLink.error }}</div>
+                <div v-for="item in pieceErrorSummaries" :key="'err-' + item.pieceId" class="text-amber-600 dark:text-amber-400 font-semibold">● {{ item.label }}生成失败：{{ item.error }}</div>
               </div>
             </div>
           </div>
@@ -1241,13 +1261,70 @@ const isSuitProduct = computed(() => {
   return props.currentProduct?.clothType === 'suit';
 });
 
-// In a suit the AI always designs the jersey piece (whichever piece is being
-// edited); the backend derives the matching pant piece from it.
-const designTargetType = computed(() => (isSuitProduct.value ? 'jersey' : props.modelType));
-const designTargetRenderData = computed(() => (
+// A product is a set of garment pieces; a piece id equals its model/canvas
+// type (jersey, pant). The backend designs the requested pieces in order
+// (jersey before the pant that follows it) and keeps the others.
+const PIECE_LABELS = { jersey: '上衣', pant: '球裤' };
+const pieceLabel = (pieceId) => PIECE_LABELS[pieceId] || pieceId;
+const suitScopeOptions = [
+  { value: 'all', label: '整套' },
+  { value: 'jersey', label: '只改上衣' },
+  { value: 'pant', label: '只改裤子' },
+];
+const suitDesignScope = ref('all');
+const productPieceTypes = computed(() => (
   isSuitProduct.value
-    ? props.renderData?.find((item) => item.type === 'jersey') || props.currentRenderData
-    : props.currentRenderData
+    ? (props.renderData || []).map((item) => item.type).filter((type) => PIECE_LABELS[type])
+    : [props.modelType]
+));
+/** Pieces this request designs; undefined = every piece of the product. */
+const requestPieces = computed(() => (
+  isSuitProduct.value && suitDesignScope.value !== 'all' ? [suitDesignScope.value] : undefined
+));
+/** Product id or alias understood by the backend product catalog. */
+const requestProductType = computed(() => (
+  props.currentProduct?.productType ||
+  ({ suit: 'suit', pant: 'pant', jersey: 'jersey' })[props.currentProduct?.clothType] ||
+  'basketball'
+));
+// The first designed piece is primary: its render data feeds the prompt context.
+const designTargetType = computed(() => requestPieces.value?.[0] || (isSuitProduct.value ? 'jersey' : props.modelType));
+const renderDataOf = (pieceType) => (
+  props.renderData?.find((item) => item.type === pieceType) ||
+  (pieceType === props.modelType ? props.currentRenderData : null)
+);
+const designTargetRenderData = computed(() => renderDataOf(designTargetType.value) || props.currentRenderData);
+/** Last AI document per piece, sent back so a piece edit keeps / references the others. */
+const pieceDocuments = ref({});
+
+const colorInputsOf = (pieceType) => {
+  const colors = renderDataOf(pieceType)?.colors || [];
+  return {
+    availableColorParts: colors.map((part) => ({ id: part.id, name: part.name, color: part.color })),
+    currentColors: colors.reduce((acc, part) => {
+      acc[part.id] = part.color;
+      return acc;
+    }, {}),
+  };
+};
+
+const linkedPieceSummaries = computed(() => {
+  const pieces = aiDesignResult.value?.pieces || {};
+  return Object.entries(pieces)
+    .filter(([, piece]) => piece?.link?.from || piece?.link?.mapped?.length)
+    .map(([pieceId, piece]) => ({
+      pieceId,
+      label: pieceLabel(pieceId),
+      fromLabel: pieceLabel(piece.link.from),
+      source: piece.link.source,
+      mapped: piece.link.mapped || [],
+      skipped: piece.link.skipped || [],
+      agentError: piece.link.agentError,
+    }));
+});
+const pieceErrorSummaries = computed(() => (
+  Object.entries(aiDesignResult.value?.pieceErrors || {})
+    .map(([pieceId, error]) => ({ pieceId, label: pieceLabel(pieceId), error }))
 ));
 
 const aiDesignResult = ref(null);
@@ -1807,20 +1884,21 @@ const syncColorsToPant = (jerseyColors) => {
 };
 
 /**
- * Render the pant piece of a suit (backend pantDesignDocumentV2) onto the
- * pant Fabric canvas: region colors, patterns and V2 overlays. The trim
- * regions are kept above the overlays (renderHints.keepOnTopRegionIds.pant).
+ * Render one secondary piece of a product (its V2 document) onto that
+ * piece's Fabric canvas: region colors, patterns and V2 overlays. Template
+ * trim regions are kept above the overlays (renderHints.keepOnTopRegionIds).
  */
-const applyPantDesign = async (pantDocument, keepOnTopRegionIds = []) => {
-  const pantEditor = props.world?.getSvgEditorByType('pant');
-  const pantData = props.renderData?.find(v => v.type === 'pant');
+const applyPieceDocument = async (pieceType, pieceDocument, keepOnTopRegionIds = []) => {
+  const pantEditor = props.world?.getSvgEditorByType(pieceType);
+  const pantData = renderDataOf(pieceType);
   if (!pantEditor?.canvas || !pantData) {
-    toast.warning('找不到裤子编辑器，套装裤子设计未应用。');
+    toast.warning(`找不到${pieceLabel(pieceType)}编辑器，该部件的设计未应用。`);
     return false;
   }
-  if (pantDocument?.schemaVersion !== 2 || pantDocument?.template?.productType !== 'basketball-pant') {
-    toast.warning('裤子设计文档与当前裤子模板不匹配，未应用。');
-    console.warn('[AI Suit] Unexpected pant document template:', pantDocument?.template);
+  const regionIds = Object.keys(pieceDocument?.layers?.colorControls || {});
+  if (pieceDocument?.schemaVersion !== 2 || (regionIds.length && !regionIds.some((id) => pantEditor.canvas.getObjectById(id)))) {
+    toast.warning(`${pieceLabel(pieceType)}设计文档与当前模板不匹配，未应用。`);
+    console.warn('[AI Design] Piece document does not match its canvas:', pieceType, pieceDocument?.template);
     return false;
   }
   await pantEditor.loadingPromise;
@@ -1829,7 +1907,7 @@ const applyPantDesign = async (pantDocument, keepOnTopRegionIds = []) => {
   pantData.patterns ||= [];
 
   // 1. Region colors (legs + trim).
-  for (const [regionId, color] of Object.entries(pantDocument.layers.colorControls || {})) {
+  for (const [regionId, color] of Object.entries(pieceDocument.layers.colorControls || {})) {
     if (typeof color !== 'string' || !pantEditor.canvas.getObjectById(regionId)) {
       console.warn('[AI Suit] Pant color target does not exist on Fabric canvas:', regionId);
       continue;
@@ -1846,7 +1924,7 @@ const applyPantDesign = async (pantDocument, keepOnTopRegionIds = []) => {
     targetIds.forEach((targetId) => pantEditor.removePattern(targetId));
   });
   pantData.patterns = [];
-  for (const pattern of pantDocument.layers.patterns || []) {
+  for (const pattern of pieceDocument.layers.patterns || []) {
     const patternUrl = resolvePatternUrl(pattern);
     if (!patternUrl) continue;
     const targetIds = pattern.targetMode === 'parts' && pattern.targetPartIds?.length ? pattern.targetPartIds : ['ALL'];
@@ -1870,9 +1948,15 @@ const applyPantDesign = async (pantDocument, keepOnTopRegionIds = []) => {
     });
   }
 
+  // Replace this piece's previous texts and decals, like the primary piece.
+  (pantData.texts || []).forEach((txt) => pantEditor.removeObjectById(txt.id));
+  pantData.texts = [];
+  (pantData.logos || []).filter((logo) => logo.type !== 'panel-image').forEach((logo) => pantEditor.removeObjectById(logo.id));
+  pantData.logos = (pantData.logos || []).filter((logo) => logo.type === 'panel-image');
+
   // 3. V2 overlays (the renderer removes the previous AI overlays itself).
   pantData.logos = pantData.logos.filter((logo) => logo.type !== 'panel-image');
-  const createdOverlays = await applyDesignDocumentOverlays(pantDocument, pantEditor, { keepOnTopRegionIds });
+  const createdOverlays = await applyDesignDocumentOverlays(pieceDocument, pantEditor, { keepOnTopRegionIds });
   createdOverlays
     .filter((object) => object.type === 'image')
     .forEach((image) => {
@@ -1883,7 +1967,9 @@ const applyPantDesign = async (pantDocument, keepOnTopRegionIds = []) => {
         clippedPanelId: image.clippedPanelId,
       });
     });
-  pantData.panelOverlays = (pantDocument.layers.overlays || []).filter((overlay) => overlay.type === 'shape');
+  pantData.panelOverlays = (pieceDocument.layers.overlays || []).filter((overlay) => overlay.type === 'shape');
+
+  await applyDecalsAndTexts(pantEditor, pantData, pieceDocument.layers.decals, pieceDocument.layers.texts);
 
   pantEditor.canvas.discardActiveObject?.();
   pantEditor.canvas.renderAll();
@@ -2077,18 +2163,26 @@ const triggerAIGeneration = async () => {
   localLibraryMatches.value = [];
 
   try {
-    currentLoadingStep.value = isSuitProduct.value
-      ? 'AI 正在设计套装上衣，完成后自动生成配套球裤...'
-      : 'AI 正在读取球衣模板，并自主完成设计与素材生成...';
+    const targets = requestPieces.value || productPieceTypes.value;
+    currentLoadingStep.value = targets.length > 1
+      ? `AI 正在依次设计${targets.map(pieceLabel).join('和')}，完成后应用到整套...`
+      : `AI 正在设计${pieceLabel(targets[0])}，并自主完成设计与素材生成...`;
     const existingTexts = (designTargetRenderData.value?.texts || [])
       .map((item) => item?.text)
       .filter((value) => typeof value === 'string' && value.trim());
     const primaryText = activeTeamName.value || existingTexts[0] || undefined;
+    // Pieces not designed in this request keep their last AI document and serve as reference.
+    const currentDocuments = Object.fromEntries(
+      Object.entries(pieceDocuments.value).filter(([pieceId]) => !targets.includes(pieceId)),
+    );
+    const pieceInputs = Object.fromEntries(productPieceTypes.value.map((type) => [type, colorInputsOf(type)]));
 
     const aiResponse = await post('/ai/design', {
       prompt: userPrompt.value.trim(),
-      // suit = jersey designed by the Agent + pant derived by the backend link rules.
-      productType: isSuitProduct.value ? 'suit' : (props.currentProduct?.productType || 'basketball'),
+      productType: requestProductType.value,
+      pieces: requestPieces.value,
+      currentDocuments,
+      pieceInputs,
       primaryText,
       availableColorParts: availableColorParts.value,
       currentColors: currentColors.value,
@@ -2100,17 +2194,23 @@ const triggerAIGeneration = async () => {
 
     syncPointsBalance(aiResponse.pointsBalance);
     const result = aiResponse?.result;
-    if (!result?.designDocument) {
+    if (!result?.designDocument && !result?.designDocumentV2) {
       throw new Error('后端未返回可应用的 designDocument，请检查 Agent 执行日志。');
     }
 
-    const designDocument = normalizeJerseyDesignDocument(result.designDocument, result);
-    aiDesignDocument.value = designDocument;
-    aiDesignResult.value = {
-      ...result,
-      ...designDocument.layers,
-      jerseyColors: designDocument.layers.colorControls,
-    };
+    if (result.designDocument) {
+      const designDocument = normalizeJerseyDesignDocument(result.designDocument, result);
+      aiDesignDocument.value = designDocument;
+      aiDesignResult.value = {
+        ...result,
+        ...designDocument.layers,
+        jerseyColors: designDocument.layers.colorControls,
+      };
+    } else {
+      // A piece shipped from link rules only has the V2 document.
+      aiDesignDocument.value = null;
+      aiDesignResult.value = { ...result, jerseyColors: result.designDocumentV2.layers.colorControls };
+    }
     localLibraryMatches.value = result.decals
       ?.flatMap((decal) => decal.localMatches || []) || [];
 
@@ -2251,15 +2351,23 @@ const realizeReferenceImage = async () => {
 
   isRealizingReference.value = true;
   referenceResult.value = null;
+  // Same piece scope as the direct AI design: whole product, or only one piece of a suit.
+  const targets = requestPieces.value || productPieceTypes.value;
   currentLoadingStep.value = referenceAnalysisOnly.value
     ? '正在用视觉模型解析参考图...'
-    : '正在解析参考图并还原为可编辑设计（复杂图案会额外调用图片生成）...';
+    : `正在解析参考图并还原${targets.map(pieceLabel).join('和')}（复杂图案会额外调用图片生成）...`;
 
   try {
     const aiResponse = await post('/ai/realize-image', {
       imageDataUrl: referenceImageDataUrl.value,
       prompt: referencePrompt.value.trim() || undefined,
-      productType: 'jersey',
+      productType: requestProductType.value,
+      pieces: requestPieces.value,
+      // Pieces not rebuilt in this request keep their last AI document and serve as reference.
+      currentDocuments: Object.fromEntries(
+        Object.entries(pieceDocuments.value).filter(([pieceId]) => !targets.includes(pieceId)),
+      ),
+      pieceInputs: Object.fromEntries(productPieceTypes.value.map((type) => [type, colorInputsOf(type)])),
       primaryText: activeTeamName.value || undefined,
       analysisOnly: referenceAnalysisOnly.value,
       skipArtwork: referenceSkipArtwork.value,
@@ -2278,22 +2386,28 @@ const realizeReferenceImage = async () => {
       toast.success('视觉解析完成，可展开查看解析和编译结果');
       return;
     }
-    if (result?.status !== 'design_ready' || !result?.designDocument) {
+    if (result?.status !== 'design_ready' || (!result?.designDocument && !result?.design?.designDocumentV2)) {
       throw new Error('后端未返回标准设计文档 designDocument，请检查接口响应。');
     }
 
-    const designDocument = normalizeJerseyDesignDocument(result.designDocument, result.design);
     selectedConcept.value = null;
-    aiDesignDocument.value = designDocument;
-    aiDesignResult.value = {
-      ...result.design,
-      ...designDocument.layers,
-      jerseyColors: designDocument.layers.colorControls,
-    };
+    if (result.designDocument) {
+      const designDocument = normalizeJerseyDesignDocument(result.designDocument, result.design);
+      aiDesignDocument.value = designDocument;
+      aiDesignResult.value = {
+        ...result.design,
+        ...designDocument.layers,
+        jerseyColors: designDocument.layers.colorControls,
+      };
+    } else {
+      // Shorts-first results only carry the V2 document.
+      aiDesignDocument.value = null;
+      aiDesignResult.value = { ...result.design, jerseyColors: result.design.designDocumentV2.layers.colorControls };
+    }
     localLibraryMatches.value = result.design?.decals
       ?.flatMap((decal) => decal.localMatches || []) || [];
     await applyDesignToJersey();
-    toast.success('已按参考图还原并应用到球衣');
+    toast.success(`已按参考图还原并应用到${(result.design?.designedPieces || targets).map(pieceLabel).join('和')}`);
   } catch (error) {
     console.error('[AI Reference] realization failed:', error);
     handleAIRequestError(error, '按参考图还原失败，请检查后端日志。');
@@ -2305,237 +2419,21 @@ const realizeReferenceImage = async () => {
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-// Apply all AI design changes to 3D fabric canvas at once
-const applyDesignToJersey = async () => {
-  if (!aiDesignResult.value) return;
-
-  const v2Document = aiDesignResult.value?.designDocumentV2;
-  const pantDocument = isSuitProduct.value ? aiDesignResult.value?.pantDesignDocumentV2 : null;
-  const pantKeepOnTop = aiDesignResult.value?.suitDesign?.renderHints?.keepOnTopRegionIds?.pant || [];
-  const result = v2Document
-    ? {
-        ...aiDesignResult.value,
-        jerseyColors: v2Document.layers.colorControls,
-        patterns: v2Document.layers.patterns,
-        decals: v2Document.layers.decals,
-        texts: v2Document.layers.texts,
-        designDocumentV2: v2Document,
-      }
-    : aiDesignDocument.value
-      ? {
-          ...aiDesignResult.value,
-          ...aiDesignDocument.value.layers,
-          jerseyColors: aiDesignDocument.value.layers.colorControls,
-        }
-      : aiDesignResult.value;
-  if (!result) {
-    toast.error('设计文档尚未准备好，请重新选择概念方案。');
-    return;
-  }
-  const editor = props.world.getSvgEditorByType(designTargetType.value);
-  const targetData = designTargetRenderData.value;
-  if (!editor) {
-    toast.error('找不到对应的服装编辑器。');
-    return;
-  }
-  if (!targetData) {
-    toast.error('找不到上衣的设计数据。');
-    return;
-  }
-  targetData.colors ||= [];
-  targetData.texts ||= [];
-  targetData.logos ||= [];
-  targetData.patterns ||= [];
-
+/**
+ * Place AI decals (positioned by leftRatio / topRatio of the canvas) and
+ * editable texts (targetRegion + normalized x/y) on one piece canvas.
+ * Shared by the primary piece and every further piece of a product.
+ */
+const applyDecalsAndTexts = async (editor, targetData, decals, texts) => {
   const W = editor.canvas.getWidth() || 720;
   const H = editor.canvas.getHeight() || 720;
-
-  // 1. Colors Apply
-  if (result.jerseyColors) {
-    const colorParts = targetData.colors || [];
-    const appliedRegionColors = [];
-
-    // Keep legacy COLOUR_* controls working, but also accept physical SVG region IDs
-    // returned by the backend (e.g. FRONT_BODY, LEFT_SLEEVE, COLLAR).
-    for (const [regionId, aiColor] of Object.entries(result.jerseyColors)) {
-      if (typeof aiColor !== 'string' || !aiColor) continue;
-      const targetObject = editor.canvas.getObjects().find((object) => object.id === regionId);
-      if (!targetObject) {
-        console.warn('[AI Design] Color target does not exist on Fabric canvas:', regionId);
-        continue;
-      }
-
-      const applied = editor.setColor(regionId, aiColor);
-      if (!applied) continue;
-
-      const existingPart = colorParts.find((part) => part.id === regionId);
-      if (existingPart) {
-        existingPart.color = aiColor;
-      } else {
-        colorParts.push({ id: regionId, name: getGarmentRegionName(regionId), color: aiColor });
-      }
-      appliedRegionColors.push({ regionId, color: aiColor });
-    }
-
-    console.info('[AI Design] Applied editable region colors:', appliedRegionColors);
-
-    // A suit result carries its own pant document (applied below); otherwise
-    // fall back to the manual color sync.
-    if (!pantDocument && syncPantColor.value) {
-      syncColorsToPant(result.jerseyColors);
-    }
-  }
-
-  // 2. Clear old texts
-  (targetData.patterns || []).forEach((pattern) => {
-    const targetIds =
-      pattern.targetMode === 'parts' && Array.isArray(pattern.targetPartIds) && pattern.targetPartIds.length
-        ? pattern.targetPartIds
-        : ['ALL'];
-    targetIds.forEach((targetId) => {
-      editor.removePattern(targetId);
-    });
-  });
-  targetData.patterns = [];
-
-  // 3. Clear old texts
-  targetData.texts.forEach((txt) => {
-    editor.removeObjectById(txt.id);
-  });
-  targetData.texts = [];
-
-  // 4. Clear old logos
-  targetData.logos.forEach((logo) => {
-    editor.removeObjectById(logo.id);
-  });
-  targetData.logos = [];
-
-  // 5. Patterns
-  if (result.patterns && result.patterns.length) {
-    for (const pattern of result.patterns) {
-      const patternUrl = resolvePatternUrl(pattern);
-      if (!patternUrl) {
-        continue;
-      }
-      const patternOptions = {
-        url: patternUrl,
-        scale: pattern.scale,
-        angle: pattern.angle,
-        opacity: pattern.opacity,
-        offsetX: pattern.offsetX ?? 0,
-        offsetY: pattern.offsetY ?? 0,
-        patternColor: pattern.patternColor,
-        bgColor: null,
-      };
-      const targetIds =
-        pattern.targetMode === 'parts' && Array.isArray(pattern.targetPartIds) && pattern.targetPartIds.length
-          ? pattern.targetPartIds
-          : ['ALL'];
-      for (const targetId of targetIds) {
-        await editor.setPattern(targetId, patternOptions);
-      }
-      targetData.patterns.unshift({
-        ...pattern,
-        url: patternUrl,
-        targetPartIds: targetIds[0] === 'ALL' ? [] : [...targetIds],
-        targetMode: targetIds[0] === 'ALL' ? 'all' : 'parts',
-      });
-    }
-  }
-
-  // V2 owns the complete overlay collection. The v1 fields below remain only
-  // as a fallback for older API responses.
-  if (result.designDocumentV2) {
-    const createdOverlays = await applyDesignDocumentOverlays(result.designDocumentV2, editor);
-    createdOverlays
-      .filter((object) => object.type === 'image')
-      .forEach((image) => {
-        targetData.logos.unshift({
-          id: image.id,
-          url: image.sourceUrl,
-          type: 'panel-image',
-          clippedPanelId: image.clippedPanelId,
-        });
-      });
-    targetData.panelOverlays = result.designDocumentV2.layers.overlays
-      .filter((overlay) => overlay.type === 'shape');
-  }
-
-  // Panel artwork is an independent rectangular image layer clipped to an existing template region.
-  // Apply it before decals and editable text so it cannot cover those semantic layers.
-  if (!result.designDocumentV2 && Array.isArray(result.panelImages) && result.panelImages.length) {
-    if (typeof editor.addPanelImage !== 'function') {
-      throw new Error('当前 FabricEditor 未提供 addPanelImage，无法应用板片图案。');
-    }
-    for (const panelImage of result.panelImages) {
-      if (!panelImage?.assetUrl || !panelImage?.regionId) continue;
-      try {
-        const image = await editor.addPanelImage(panelImage.assetUrl, panelImage.regionId, {
-          fit: panelImage.fit || 'cover',
-          id: panelImage.id,
-          position: panelImage.position,
-          rotation: panelImage.rotation,
-          opacity: panelImage.opacity,
-          zIndex: panelImage.zIndex,
-        });
-        targetData.logos.unshift({
-          id: image.id,
-          url: panelImage.assetUrl,
-          type: 'panel-image',
-          clippedPanelId: panelImage.regionId,
-        });
-      } catch (error) {
-        console.warn('[AI Design] Failed to apply panel artwork:', panelImage.regionId, error);
-      }
-    }
-  }
-
-  // 7. Large non-repeating color blocks (diagonal sashes, chevrons, etc.).
-  if (!result.designDocumentV2 && Array.isArray(result.panelOverlays) && result.panelOverlays.length) {
-    if (typeof editor.addPanelOverlays !== 'function') {
-      throw new Error('当前 FabricEditor 未提供 addPanelOverlays，无法应用大面积色块。');
-    }
-
-    for (const regionId of ['FRONT_BODY', 'BACK_BODY', 'LEFT_SLEEVE', 'RIGHT_SLEEVE', 'COLLAR']) {
-      const prefix = `ai-panel-${regionId.toLowerCase()}-`;
-      editor.canvas.getObjects()
-        .filter((object) => typeof object.id === 'string' && object.id.startsWith(prefix))
-        .forEach((object) => editor.canvas.remove(object));
-    }
-
-    await editor.addPanelOverlays(result.panelOverlays);
-    targetData.panelOverlays = [...result.panelOverlays];
-  }
-
-  // 8. Semantic region layers (first supported region: COLLAR).
-  // The backend only describes layer parameters; FabricEditor owns geometry and clipping.
-  if (!result.designDocumentV2 && Array.isArray(result.regionLayers) && result.regionLayers.length) {
-    if (typeof editor.addRegionLayers !== 'function') {
-      throw new Error('当前 FabricEditor 未提供 addRegionLayers，无法应用区域图层。');
-    }
-
-    for (const regionPlan of result.regionLayers) {
-      if (regionPlan?.regionId !== 'COLLAR') {
-        console.warn('Skipped unsupported AI design region:', regionPlan?.regionId);
-        continue;
-      }
-
-      const prefix = `ai-region-${regionPlan.regionId.toLowerCase()}-`;
-      editor.canvas.getObjects()
-        .filter((object) => typeof object.id === 'string' && object.id.startsWith(prefix))
-        .forEach((object) => editor.canvas.remove(object));
-
-      await editor.addRegionLayers(regionPlan.regionId, regionPlan.layers || []);
-    }
-  }
-
   // 7. Decals Placement
   console.info('[AI Design] Applying generated decal assets:', {
-    count: result.decals?.length || 0,
-    ready: (result.decals || []).filter((decal) => decal.status === 'completed' && decal.assetUrl).length,
+    count: decals?.length || 0,
+    ready: (decals || []).filter((decal) => decal.status === 'completed' && decal.assetUrl).length,
   });
-  if (Array.isArray(result.decals) && result.decals.length) {
-    for (const decal of result.decals) {
+  if (Array.isArray(decals) && decals.length) {
+    for (const decal of decals) {
       const leftRatio = decal.leftRatio !== undefined ? decal.leftRatio : 0.5;
       const topRatio = decal.topRatio !== undefined ? decal.topRatio : 0.5;
       // AI decal scales are intentionally conservative: addLogo already fits
@@ -2550,6 +2448,9 @@ const applyDesignToJersey = async () => {
           status: decal.status || 'missing_asset',
           decal,
         });
+        if (decal.status === 'failed') {
+          toast.warning(decal.generationError || '队徽图片生成失败，其余设计已应用。');
+        }
         continue;
       }
 
@@ -2603,16 +2504,16 @@ const applyDesignToJersey = async () => {
 
   // 8. Texts are independent of decals: a missing logo must never prevent text placement.
   console.info('[AI Design] Applying text elements:', {
-    count: result.texts?.length || 0,
-    items: (result.texts || []).map(({ id, text, targetPathId, targetRegion }) => ({
+    count: texts?.length || 0,
+    items: (texts || []).map(({ id, text, targetPathId, targetRegion }) => ({
       id,
       text,
       targetPathId,
       targetRegion,
     })),
   });
-  if (Array.isArray(result.texts) && result.texts.length) {
-    for (const txt of result.texts) {
+  if (Array.isArray(texts) && texts.length) {
+    for (const txt of texts) {
       const targetRegion = txt.targetRegion || (
         ['PLAYER_NAME', 'NUMBER_BACK'].includes(txt.targetPathId) ? 'BACK_BODY' : 'FRONT_BODY'
       );
@@ -2702,20 +2603,260 @@ const applyDesignToJersey = async () => {
       }
     }
   }
+};
+
+// Apply all AI design changes to 3D fabric canvas at once
+const applyDesignToJersey = async () => {
+  if (!aiDesignResult.value) return;
+
+  const v2Document = aiDesignResult.value?.designDocumentV2;
+  // Product results: the primary piece fills the top-level fields; every
+  // further designed piece ships its own V2 document in result.pieces.
+  const designedPieces = aiDesignResult.value?.designedPieces || [];
+  const primaryPiece = designedPieces[0] || designTargetType.value;
+  const secondaryPieces = designedPieces.slice(1)
+    .map((pieceId) => ({ pieceId, document: aiDesignResult.value?.pieces?.[pieceId]?.designDocumentV2 }))
+    .filter((item) => item.document);
+  const keepOnTop = aiDesignResult.value?.garmentSet?.renderHints?.keepOnTopRegionIds || {};
+  const result = v2Document
+    ? {
+        ...aiDesignResult.value,
+        jerseyColors: v2Document.layers.colorControls,
+        patterns: v2Document.layers.patterns,
+        decals: v2Document.layers.decals,
+        texts: v2Document.layers.texts,
+        designDocumentV2: v2Document,
+      }
+    : aiDesignDocument.value
+      ? {
+          ...aiDesignResult.value,
+          ...aiDesignDocument.value.layers,
+          jerseyColors: aiDesignDocument.value.layers.colorControls,
+        }
+      : aiDesignResult.value;
+  if (!result) {
+    toast.error('设计文档尚未准备好，请重新选择概念方案。');
+    return;
+  }
+  const editor = props.world.getSvgEditorByType(primaryPiece);
+  const targetData = renderDataOf(primaryPiece) || designTargetRenderData.value;
+  if (!editor) {
+    toast.error('找不到对应的服装编辑器。');
+    return;
+  }
+  if (!targetData) {
+    toast.error(`找不到${pieceLabel(primaryPiece)}的设计数据。`);
+    return;
+  }
+  targetData.colors ||= [];
+  targetData.texts ||= [];
+  targetData.logos ||= [];
+  targetData.patterns ||= [];
+
+  const W = editor.canvas.getWidth() || 720;
+  const H = editor.canvas.getHeight() || 720;
+
+  // 1. Colors Apply
+  if (result.jerseyColors) {
+    const colorParts = targetData.colors || [];
+    const appliedRegionColors = [];
+
+    // Keep legacy COLOUR_* controls working, but also accept physical SVG region IDs
+    // returned by the backend (e.g. FRONT_BODY, LEFT_SLEEVE, COLLAR).
+    for (const [regionId, aiColor] of Object.entries(result.jerseyColors)) {
+      if (typeof aiColor !== 'string' || !aiColor) continue;
+      const targetObject = editor.canvas.getObjects().find((object) => object.id === regionId);
+      if (!targetObject) {
+        console.warn('[AI Design] Color target does not exist on Fabric canvas:', regionId);
+        continue;
+      }
+
+      const applied = editor.setColor(regionId, aiColor);
+      if (!applied) continue;
+
+      const existingPart = colorParts.find((part) => part.id === regionId);
+      if (existingPart) {
+        existingPart.color = aiColor;
+      } else {
+        colorParts.push({ id: regionId, name: getGarmentRegionName(regionId), color: aiColor });
+      }
+      appliedRegionColors.push({ regionId, color: aiColor });
+    }
+
+    console.info('[AI Design] Applied editable region colors:', appliedRegionColors);
+
+    // A whole-suit result without its own pant document falls back to the
+    // manual color sync; a jersey-only edit leaves the pant untouched.
+    if (primaryPiece === 'jersey' && !secondaryPieces.some((item) => item.pieceId === 'pant')
+      && (!isSuitProduct.value || suitDesignScope.value === 'all') && syncPantColor.value) {
+      syncColorsToPant(result.jerseyColors);
+    }
+  }
+
+  // 2. Clear old texts
+  (targetData.patterns || []).forEach((pattern) => {
+    const targetIds =
+      pattern.targetMode === 'parts' && Array.isArray(pattern.targetPartIds) && pattern.targetPartIds.length
+        ? pattern.targetPartIds
+        : ['ALL'];
+    targetIds.forEach((targetId) => {
+      editor.removePattern(targetId);
+    });
+  });
+  targetData.patterns = [];
+
+  // 3. Clear old texts
+  targetData.texts.forEach((txt) => {
+    editor.removeObjectById(txt.id);
+  });
+  targetData.texts = [];
+
+  // 4. Clear old logos
+  targetData.logos.forEach((logo) => {
+    editor.removeObjectById(logo.id);
+  });
+  targetData.logos = [];
+
+  // 5. Patterns
+  if (result.patterns && result.patterns.length) {
+    for (const pattern of result.patterns) {
+      const patternUrl = resolvePatternUrl(pattern);
+      if (!patternUrl) {
+        continue;
+      }
+      const patternOptions = {
+        url: patternUrl,
+        scale: pattern.scale,
+        angle: pattern.angle,
+        opacity: pattern.opacity,
+        offsetX: pattern.offsetX ?? 0,
+        offsetY: pattern.offsetY ?? 0,
+        patternColor: pattern.patternColor,
+        bgColor: null,
+      };
+      const targetIds =
+        pattern.targetMode === 'parts' && Array.isArray(pattern.targetPartIds) && pattern.targetPartIds.length
+          ? pattern.targetPartIds
+          : ['ALL'];
+      for (const targetId of targetIds) {
+        await editor.setPattern(targetId, patternOptions);
+      }
+      targetData.patterns.unshift({
+        ...pattern,
+        url: patternUrl,
+        targetPartIds: targetIds[0] === 'ALL' ? [] : [...targetIds],
+        targetMode: targetIds[0] === 'ALL' ? 'all' : 'parts',
+      });
+    }
+  }
+
+  // V2 owns the complete overlay collection. The v1 fields below remain only
+  // as a fallback for older API responses.
+  if (result.designDocumentV2) {
+    const createdOverlays = await applyDesignDocumentOverlays(result.designDocumentV2, editor, {
+      keepOnTopRegionIds: keepOnTop[primaryPiece] || [],
+    });
+    createdOverlays
+      .filter((object) => object.type === 'image')
+      .forEach((image) => {
+        targetData.logos.unshift({
+          id: image.id,
+          url: image.sourceUrl,
+          type: 'panel-image',
+          clippedPanelId: image.clippedPanelId,
+        });
+      });
+    targetData.panelOverlays = result.designDocumentV2.layers.overlays
+      .filter((overlay) => overlay.type === 'shape');
+  }
+
+  // Panel artwork is an independent rectangular image layer clipped to an existing template region.
+  // Apply it before decals and editable text so it cannot cover those semantic layers.
+  if (!result.designDocumentV2 && Array.isArray(result.panelImages) && result.panelImages.length) {
+    if (typeof editor.addPanelImage !== 'function') {
+      throw new Error('当前 FabricEditor 未提供 addPanelImage，无法应用板片图案。');
+    }
+    for (const panelImage of result.panelImages) {
+      if (!panelImage?.assetUrl || !panelImage?.regionId) continue;
+      try {
+        const image = await editor.addPanelImage(panelImage.assetUrl, panelImage.regionId, {
+          fit: panelImage.fit || 'cover',
+          id: panelImage.id,
+          position: panelImage.position,
+          rotation: panelImage.rotation,
+          opacity: panelImage.opacity,
+          zIndex: panelImage.zIndex,
+        });
+        targetData.logos.unshift({
+          id: image.id,
+          url: panelImage.assetUrl,
+          type: 'panel-image',
+          clippedPanelId: panelImage.regionId,
+        });
+      } catch (error) {
+        console.warn('[AI Design] Failed to apply panel artwork:', panelImage.regionId, error);
+      }
+    }
+  }
+
+  // 7. Large non-repeating color blocks (diagonal sashes, chevrons, etc.).
+  if (!result.designDocumentV2 && Array.isArray(result.panelOverlays) && result.panelOverlays.length) {
+    if (typeof editor.addPanelOverlays !== 'function') {
+      throw new Error('当前 FabricEditor 未提供 addPanelOverlays，无法应用大面积色块。');
+    }
+
+    for (const regionId of ['FRONT_BODY', 'BACK_BODY', 'LEFT_SLEEVE', 'RIGHT_SLEEVE', 'COLLAR']) {
+      const prefix = `ai-panel-${regionId.toLowerCase()}-`;
+      editor.canvas.getObjects()
+        .filter((object) => typeof object.id === 'string' && object.id.startsWith(prefix))
+        .forEach((object) => editor.canvas.remove(object));
+    }
+
+    await editor.addPanelOverlays(result.panelOverlays);
+    targetData.panelOverlays = [...result.panelOverlays];
+  }
+
+  // 8. Semantic region layers (first supported region: COLLAR).
+  // The backend only describes layer parameters; FabricEditor owns geometry and clipping.
+  if (!result.designDocumentV2 && Array.isArray(result.regionLayers) && result.regionLayers.length) {
+    if (typeof editor.addRegionLayers !== 'function') {
+      throw new Error('当前 FabricEditor 未提供 addRegionLayers，无法应用区域图层。');
+    }
+
+    for (const regionPlan of result.regionLayers) {
+      if (regionPlan?.regionId !== 'COLLAR') {
+        console.warn('Skipped unsupported AI design region:', regionPlan?.regionId);
+        continue;
+      }
+
+      const prefix = `ai-region-${regionPlan.regionId.toLowerCase()}-`;
+      editor.canvas.getObjects()
+        .filter((object) => typeof object.id === 'string' && object.id.startsWith(prefix))
+        .forEach((object) => editor.canvas.remove(object));
+
+      await editor.addRegionLayers(regionPlan.regionId, regionPlan.layers || []);
+    }
+  }
+
+  await applyDecalsAndTexts(editor, targetData, result.decals, result.texts);
 
   // Flush Fabric's draw synchronously before marking the Three.js texture dirty.
   editor.canvas.renderAll();
   editor.markTextureNeedsUpdate();
 
-  if (pantDocument) {
+  if (v2Document) pieceDocuments.value = { ...pieceDocuments.value, [primaryPiece]: v2Document };
+  for (const { pieceId, document } of secondaryPieces) {
     try {
-      await applyPantDesign(pantDocument, pantKeepOnTop);
+      if (await applyPieceDocument(pieceId, document, keepOnTop[pieceId] || [])) {
+        pieceDocuments.value = { ...pieceDocuments.value, [pieceId]: document };
+      }
     } catch (error) {
-      console.error('[AI Suit] Failed to apply pant design:', error);
-      toast.warning('上衣已应用，但套装裤子渲染失败：' + (error?.message || '未知错误'));
+      console.error('[AI Design] Failed to apply piece design:', pieceId, error);
+      toast.warning(`${pieceLabel(primaryPiece)}已应用，但${pieceLabel(pieceId)}渲染失败：` + (error?.message || '未知错误'));
     }
-  } else if (isSuitProduct.value && aiDesignResult.value?.pantLink?.status === 'failed') {
-    toast.warning('上衣已应用，但后端未能生成配套裤子：' + (aiDesignResult.value.pantLink.error || '未知错误'));
+  }
+  for (const { pieceId, error } of pieceErrorSummaries.value) {
+    toast.warning(`${pieceLabel(primaryPiece)}已应用，但后端未能生成${pieceLabel(pieceId)}：${error}`);
   }
   emit('save-history', '应用 AI 设计方案');
 
