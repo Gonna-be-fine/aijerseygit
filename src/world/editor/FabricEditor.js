@@ -24,8 +24,26 @@ const isMobileDevice = () =>
   typeof window !== 'undefined' &&
   (window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
 
-async function loadSvgImage(input) {
-  const text = await fetch(input).then((res) => res.text());
+/**
+ * Fabric groups a parsed SVG by the bounds of its contents, not by its
+ * viewBox. A panel layer that only covers the hem or the side seams would then
+ * be fitted into the whole panel (stretched / centred). Pin the bounds with an
+ * invisible rect the size of the viewBox.
+ */
+function pinSvgViewBox(text) {
+  const open = /<svg\b[^>]*>/i.exec(text);
+  if (!open) return text;
+  const viewBox = /viewBox\s*=\s*["']\s*([-\d.]+)[\s,]+([-\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*["']/i.exec(open[0]);
+  if (!viewBox) return text;
+  const [, x, y, w, h] = viewBox;
+  const rect = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#ffffff" fill-opacity="0"/>`;
+  const at = open.index + open[0].length;
+  return text.slice(0, at) + rect + text.slice(at);
+}
+
+async function loadSvgImage(input, { keepViewBox = false } = {}) {
+  let text = await fetch(input).then((res) => res.text());
+  if (keepViewBox) text = pinSvgViewBox(text);
   const data = await fabric.loadSVGFromString(text);
   return fabric.util.groupSVGElements(data.objects, data.options);
 }
@@ -1068,19 +1086,19 @@ class FabricEditor {
     return obj;
   }
 
-  async loadImage(input) {
+  async loadImage(input, { keepViewBox = false } = {}) {
     let img = null;
     // 1. Check if the base64 string is an SVG data URI
     if (isSVGString(input)) {
       // Use fabric.loadSVGFromString for vector data
-      const data = await fabric.loadSVGFromString(input);
+      const data = await fabric.loadSVGFromString(keepViewBox ? pinSvgViewBox(input) : input);
 
       // Fabric 6 推荐创建 SVG 对象（新方式）
       const svg = fabric.util.groupSVGElements(data.objects, data.options);
 
       img = svg;
     } else if (svgDataUrlPattern.test(input) || svgUrlPattern.test(input)) {
-      img = await loadSvgImage(input);
+      img = await loadSvgImage(input, { keepViewBox });
     } else {
       // Use fabric.FabricImage for image data
       img = await fabric.FabricImage.fromURL(input, {
@@ -1119,7 +1137,8 @@ class FabricEditor {
       throw new Error('Panel image URL is required.');
     }
 
-    const image = await this.loadImage(url);
+    // Panel layers are full-panel SVGs: keep their viewBox as the bounds.
+    const image = await this.loadImage(url, { keepViewBox: true });
     const panelRect = panel.getBoundingRect();
     const position = options.position || { x: 0, y: 0, width: 1, height: 1 };
     const targetWidth = Math.max(1, panelRect.width * Math.max(0.001, position.width ?? 1));
