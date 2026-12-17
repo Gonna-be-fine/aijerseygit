@@ -41,6 +41,15 @@
         AI 灵感设计
       </button>
       <button 
+        @click="activeSubTab = 'chat'"
+        type="button"
+        :class="activeSubTab === 'chat' ? 'bg-white dark:bg-slate-800 text-indigo-750 dark:text-indigo-400 font-extrabold shadow-sm' : 'text-slate-500 hover:text-slate-705 dark:text-slate-400 font-semibold'"
+        class="flex-1 py-1.5 text-center text-[10px] rounded-lg transition-all cursor-pointer select-none"
+      >
+        <font-awesome-icon :icon="['fas', 'comments']" class="mr-1 text-[8.5px]" />
+        AI 对话修改
+      </button>
+      <button 
         @click="activeSubTab = 'logo-gen'"
         type="button"
         :class="activeSubTab === 'logo-gen' ? 'bg-white dark:bg-slate-800 text-indigo-750 dark:text-indigo-400 font-extrabold shadow-sm' : 'text-slate-500 hover:text-slate-705 dark:text-slate-400 font-semibold'"
@@ -727,6 +736,24 @@
       </div>
     </div>
 
+    <!-- Tab: conversational edits of the current AI design -->
+    <div v-else-if="activeSubTab === 'chat'" class="space-y-4 animate-fadeIn">
+      <AiChatPanel
+        :pieces="chatPieces"
+        :product-type="requestProductType"
+        :product-key="String(route.params.productId || '')"
+        :documents="pieceDocuments"
+        :apply-document="applyChatDocument"
+        :prepare-document="prepareChatDocument"
+        :design-context="chatDesignContext"
+        :wait-for-piece="waitForPiece"
+        :require-login="requireLoginForAI"
+        :is-logged-in="userStore.isLoggedIn"
+        :on-points-balance="syncPointsBalance"
+        :on-error="handleAIRequestError"
+      />
+    </div>
+
     <!-- Tab Pivot: AI Logo/Decal Generator -->
     <div v-else-if="activeSubTab === 'logo-gen'" class="space-y-4 animate-fadeIn">
       <!-- Tip Alert Area -->
@@ -1225,6 +1252,7 @@ import { SuitPantColorLink, getGarmentRegionName } from '../../configs';
 import { makeWhiteBackgroundTransparent } from '../../utils/removeBackground';
 import { normalizeJerseyDesignDocument } from '../../world/editor/JerseyDesignDocument';
 import { applyDesignDocumentOverlays } from '../../world/editor/DesignDocumentRenderer';
+import AiChatPanel from './AiChatPanel.vue';
 
 const props = defineProps({
   currentRenderData: Object,
@@ -1296,6 +1324,18 @@ const renderDataOf = (pieceType) => (
 const designTargetRenderData = computed(() => renderDataOf(designTargetType.value) || props.currentRenderData);
 /** Last AI document per piece, sent back so a piece edit keeps / references the others. */
 const pieceDocuments = ref({});
+/**
+ * Canvas objects the AI rendered, per piece: layer id -> fabric object info.
+ * Lets the chat tell AI layers from hand-made ones, read back what the
+ * customer dragged / resized / deleted, and re-render only what an edit changed.
+ */
+const aiLayerRegistry = {};
+const registryOf = (pieceId) => (aiLayerRegistry[pieceId] ||= { texts: {}, decals: {} });
+/** Stable id for a layer the document did not name (same rule when rendering and reading back). */
+const fallbackLayerId = (kind, index) => `ai-${kind}-${index}`;
+const layerKeyOf = (kind, layer, index) => layer?.id || fallbackLayerId(kind, index);
+/** Pieces the chat panel can edit (the suit's pieces, or the single garment). */
+const chatPieces = computed(() => productPieceTypes.value.map((id) => ({ id, label: pieceLabel(id) })));
 
 const colorInputsOf = (pieceType) => {
   const colors = renderDataOf(pieceType)?.colors || [];
@@ -1887,8 +1927,13 @@ const syncColorsToPant = (jerseyColors) => {
  * Render one secondary piece of a product (its V2 document) onto that
  * piece's Fabric canvas: region colors, patterns and V2 overlays. Template
  * trim regions are kept above the overlays (renderHints.keepOnTopRegionIds).
+ *
+ * options.chat (chat panel edits): texts / logos the customer added by hand
+ * are never removed. With options.changes only the AI texts / logos that the
+ * edit changed are re-rendered (the rest keep their dragged position, size
+ * and rotation); without changes (undo) every AI text / logo is re-rendered.
  */
-const applyPieceDocument = async (pieceType, pieceDocument, keepOnTopRegionIds = []) => {
+const applyPieceDocument = async (pieceType, pieceDocument, keepOnTopRegionIds = [], options = {}) => {
   const pantEditor = props.world?.getSvgEditorByType(pieceType);
   const pantData = renderDataOf(pieceType);
   if (!pantEditor?.canvas || !pantData) {
@@ -1948,11 +1993,37 @@ const applyPieceDocument = async (pieceType, pieceDocument, keepOnTopRegionIds =
     });
   }
 
-  // Replace this piece's previous texts and decals, like the primary piece.
-  (pantData.texts || []).forEach((txt) => pantEditor.removeObjectById(txt.id));
-  pantData.texts = [];
-  (pantData.logos || []).filter((logo) => logo.type !== 'panel-image').forEach((logo) => pantEditor.removeObjectById(logo.id));
-  pantData.logos = (pantData.logos || []).filter((logo) => logo.type === 'panel-image');
+  pantData.texts ||= [];
+  const registry = registryOf(pieceType);
+  let textsToRender = pieceDocument.layers.texts || [];
+  let decalsToRender = pieceDocument.layers.decals || [];
+  if (options.chat) {
+    // Remove only AI objects: all of them (undo) or just the changed ones.
+    const touched = options.changes
+      ? new Set(options.changes.filter((c) => c.kind === 'text' || c.kind === 'decal').map((c) => `${c.kind}:${c.id}`))
+      : null;
+    for (const kind of ['text', 'decal']) {
+      const entries = registry[`${kind}s`];
+      for (const [key, entry] of Object.entries(entries)) {
+        if (touched && !touched.has(`${kind}:${key}`)) continue;
+        pantEditor.removeObjectById(entry.fabricId);
+        pantData.texts = pantData.texts.filter((item) => item.id !== entry.fabricId);
+        pantData.logos = pantData.logos.filter((item) => item.id !== entry.fabricId);
+        delete entries[key];
+      }
+    }
+    if (touched) {
+      textsToRender = textsToRender.filter((txt, i) => touched.has(`text:${layerKeyOf('text', txt, i)}`));
+      decalsToRender = decalsToRender.filter((decal, i) => touched.has(`decal:${layerKeyOf('decal', decal, i)}`));
+    }
+  } else {
+    // Replace this piece's previous texts and decals, like the primary piece.
+    pantData.texts.forEach((txt) => pantEditor.removeObjectById(txt.id));
+    pantData.texts = [];
+    (pantData.logos || []).filter((logo) => logo.type !== 'panel-image').forEach((logo) => pantEditor.removeObjectById(logo.id));
+    pantData.logos = (pantData.logos || []).filter((logo) => logo.type === 'panel-image');
+    aiLayerRegistry[pieceType] = { texts: {}, decals: {} };
+  }
 
   // 3. V2 overlays (the renderer removes the previous AI overlays itself).
   pantData.logos = pantData.logos.filter((logo) => logo.type !== 'panel-image');
@@ -1969,12 +2040,173 @@ const applyPieceDocument = async (pieceType, pieceDocument, keepOnTopRegionIds =
     });
   pantData.panelOverlays = (pieceDocument.layers.overlays || []).filter((overlay) => overlay.type === 'shape');
 
-  await applyDecalsAndTexts(pantEditor, pantData, pieceDocument.layers.decals, pieceDocument.layers.texts);
+  if (options.chat) {
+    // Overlays were just raised to the top: lift the kept texts / logos above them again.
+    const keepAbove = new Set([
+      ...pantData.texts.map((item) => item.id),
+      ...pantData.logos.filter((logo) => logo.type !== 'panel-image').map((logo) => logo.id),
+    ]);
+    pantEditor.canvas.getObjects()
+      .filter((object) => keepAbove.has(object.id))
+      .forEach((object) => pantEditor.canvas.bringObjectToFront?.(object));
+  }
+  await applyDecalsAndTexts(pantEditor, pantData, decalsToRender, textsToRender, pieceType);
 
   pantEditor.canvas.discardActiveObject?.();
   pantEditor.canvas.renderAll();
   pantEditor.markTextureNeedsUpdate();
   return true;
+};
+
+/**
+ * Chat panel edits: render the returned V2 document of exactly one piece and
+ * make it the new baseline of that piece. No pant color sync: an edit only
+ * touches what the customer asked for.
+ */
+const applyChatDocument = async (pieceId, document, keepOnTopRegionIds = [], changes = null, mode = 'chat') => {
+  try {
+    // replace = a new design: every text / logo of the piece is replaced, like the design tab.
+    const applied = await applyPieceDocument(pieceId, document, keepOnTopRegionIds, mode === 'replace' ? {} : { chat: true, changes });
+    if (!applied) return false;
+    pieceDocuments.value = { ...pieceDocuments.value, [pieceId]: document };
+    emit('save-history', `AI 对话修改${pieceLabel(pieceId)}`);
+    return true;
+  } catch (error) {
+    console.error('[AI Chat] Failed to apply edited document:', pieceId, error);
+    toast.error(`${pieceLabel(pieceId)}修改结果渲染失败：` + (error?.message || '未知错误'));
+    return false;
+  }
+};
+
+/**
+ * Resolve once a piece can be rendered: its editor, canvas and render data
+ * exist and its SVG template finished loading. false after timeoutMs.
+ */
+const waitForPiece = async (pieceId, timeoutMs = 15000) => {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const editor = props.world?.getSvgEditorByType(pieceId);
+    if (editor?.canvas && renderDataOf(pieceId)) {
+      // loadingPromise can stall (e.g. in a background tab): never wait past the deadline.
+      const left = Math.max(0, timeoutMs - (Date.now() - started));
+      return Promise.race([
+        Promise.resolve(editor.loadingPromise).then(() => true, () => false),
+        new Promise((resolve) => setTimeout(() => resolve(false), left)),
+      ]);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  return false;
+};
+/** Editor context the chat sends with every message (used when it starts a new design). */
+const chatDesignContext = () => {
+  const existingTexts = (designTargetRenderData.value?.texts || [])
+    .map((item) => item?.text)
+    .filter((value) => typeof value === 'string' && value.trim());
+  return {
+    pieceInputs: Object.fromEntries(productPieceTypes.value.map((type) => [type, colorInputsOf(type)])),
+    availableColorParts: availableColorParts.value,
+    currentColors: currentColors.value,
+    availablePatterns: availablePatterns.value,
+    primaryText: activeTeamName.value || existingTexts[0] || undefined,
+    // Logos the customer asks for in a chat design are generated right away.
+    generateCustomDecal: true,
+  };
+};
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const isHexColor = (value) => typeof value === 'string' && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(value);
+
+/**
+ * Before a chat edit: fold what the customer did on the canvas into the AI
+ * document (dragged / resized / retyped / deleted AI texts and logos), give
+ * every text / logo a stable id, and list the hand-made layers as read-only
+ * context. Returns { document, manualLayers }; never mutates the input.
+ */
+const prepareChatDocument = (pieceId, document) => {
+  const doc = JSON.parse(JSON.stringify(document));
+  const editor = props.world?.getSvgEditorByType(pieceId);
+  const data = renderDataOf(pieceId);
+  doc.layers.texts = (doc.layers.texts || []).map((txt, i) => ({ ...txt, id: layerKeyOf('text', txt, i) }));
+  doc.layers.decals = (doc.layers.decals || []).map((decal, i) => ({ ...decal, id: layerKeyOf('decal', decal, i) }));
+  if (!editor?.canvas) return { document, manualLayers: [], dirty: false };
+
+  const registry = registryOf(pieceId);
+  const objects = editor.canvas.getObjects();
+  const objectOf = (fabricId) => objects.find((object) => object.id === fabricId);
+  const W = editor.canvas.getWidth() || 720;
+  const H = editor.canvas.getHeight() || 720;
+
+  // Only what the customer really changed counts: an untouched canvas must not
+  // turn into a "client" version on the server (it would break undo).
+  let dirty = false;
+  doc.layers.texts = doc.layers.texts.flatMap((txt) => {
+    const entry = registry.texts[txt.id];
+    if (!entry) return [txt]; // never rendered (e.g. font failed): keep as is
+    const object = objectOf(entry.fabricId);
+    const content = String(object?.text ?? '').trim();
+    if (!object || !content) { dirty = true; return []; } // deleted (or emptied) on the canvas
+    const moved = entry.left !== undefined && (Math.abs(object.left - entry.left) > 1 || Math.abs(object.top - entry.top) > 1);
+    const size = (object.fontSize || 0) * (object.scaleY || 1);
+    const resized = entry.renderedSize > 0 && size > 0 && Math.abs(size / entry.renderedSize - 1) > 0.03;
+    const retyped = entry.text !== undefined && content !== String(entry.text).trim();
+    const recolored = entry.fill !== undefined && isHexColor(object.fill) && object.fill !== entry.fill;
+    if (!moved && !resized && !retyped && !recolored) return [txt];
+    dirty = true;
+    const next = { ...txt };
+    if (retyped) next.text = content.slice(0, 40);
+    if (recolored) next.fill = object.fill;
+    const rect = editor.findPanelById?.(entry.region)?.getBoundingRect?.();
+    if (moved && rect?.width && rect?.height) {
+      next.x = clamp((object.left - rect.left) / rect.width, 0, 1);
+      next.y = clamp((object.top - rect.top) / rect.height, 0, 1);
+    }
+    if (resized) {
+      next.fontSize = clamp(Math.round(txt.fontSize * (size / entry.renderedSize)), 1, 500);
+    }
+    return [next];
+  });
+
+  doc.layers.decals = doc.layers.decals.flatMap((decal) => {
+    const entry = registry.decals[decal.id];
+    if (!entry) return [decal];
+    const object = objectOf(entry.fabricId);
+    if (!object) { dirty = true; return []; }
+    const next = { ...decal };
+    if (Math.abs(object.left - entry.left) > 1 || Math.abs(object.top - entry.top) > 1) {
+      dirty = true;
+      next.leftRatio = clamp(object.left / W, 0, 1);
+      next.topRatio = clamp(object.top / H, 0, 1);
+    }
+    if (entry.scaleX > 0 && Math.abs(object.scaleX / entry.scaleX - 1) > 0.03) {
+      dirty = true;
+      next.scale = clamp(Number(decal.scale) * (object.scaleX / entry.scaleX), 0.05, 1);
+    }
+    return [next];
+  });
+
+  // Hand-made layers: on the canvas, in the render data, not created by the AI.
+  const aiFabricIds = new Set([...Object.values(registry.texts), ...Object.values(registry.decals)].map((entry) => entry.fabricId));
+  const regionIds = Object.keys(doc.layers.colorControls || {});
+  const regionOf = (object) => {
+    const center = object.getCenterPoint?.();
+    if (!center) return null;
+    return regionIds.find((id) => {
+      const rect = editor.findPanelById?.(id)?.getBoundingRect?.();
+      return rect && center.x >= rect.left && center.x <= rect.left + rect.width && center.y >= rect.top && center.y <= rect.top + rect.height;
+    }) || null;
+  };
+  const manualLayers = [];
+  for (const item of data?.texts || []) {
+    const object = !aiFabricIds.has(item.id) && objectOf(item.id);
+    if (object) manualLayers.push({ kind: 'text', text: String(object.text ?? item.text ?? '').slice(0, 80), regionId: regionOf(object) });
+  }
+  for (const item of (data?.logos || []).filter((logo) => logo.type !== 'panel-image')) {
+    const object = !aiFabricIds.has(item.id) && objectOf(item.id);
+    if (object) manualLayers.push({ kind: 'logo', name: String(item.name || item.logoName || '').slice(0, 80) || undefined, regionId: regionOf(object) });
+  }
+  // Unchanged canvas: send the stored document as is (dirty = false).
+  return { document: dirty ? doc : document, manualLayers: manualLayers.slice(0, 40), dirty };
 };
 
 // Apply a single recommended text element
@@ -2424,22 +2656,39 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
  * editable texts (targetRegion + normalized x/y) on one piece canvas.
  * Shared by the primary piece and every further piece of a product.
  */
-const applyDecalsAndTexts = async (editor, targetData, decals, texts) => {
+/**
+ * The garment panel a logo sits on: its target region, else the body panel
+ * whose bounding box contains the logo centre (logo slots carry no region).
+ */
+const DECAL_PANEL_IDS = ['FRONT_BODY', 'BACK_BODY', 'LEFT_PANT', 'RIGHT_PANT', 'LEFT_SLEEVE', 'RIGHT_SLEEVE'];
+const decalPanelRect = (editor, decal, x, y) => {
+  const rectOf = (id) => editor.findPanelById?.(id)?.getBoundingRect?.();
+  if (decal.targetRegion) {
+    const rect = rectOf(decal.targetRegion);
+    if (rect?.width) return rect;
+  }
+  for (const id of DECAL_PANEL_IDS) {
+    const rect = rectOf(id);
+    if (rect?.width && x >= rect.left && x <= rect.left + rect.width && y >= rect.top && y <= rect.top + rect.height) return rect;
+  }
+  return null;
+};
+
+const applyDecalsAndTexts = async (editor, targetData, decals, texts, pieceId = null) => {
   const W = editor.canvas.getWidth() || 720;
   const H = editor.canvas.getHeight() || 720;
+  const registry = pieceId ? registryOf(pieceId) : null;
   // 7. Decals Placement
   console.info('[AI Design] Applying generated decal assets:', {
     count: decals?.length || 0,
     ready: (decals || []).filter((decal) => decal.status === 'completed' && decal.assetUrl).length,
   });
   if (Array.isArray(decals) && decals.length) {
-    for (const decal of decals) {
+    for (const [index, decal] of decals.entries()) {
       const leftRatio = decal.leftRatio !== undefined ? decal.leftRatio : 0.5;
       const topRatio = decal.topRatio !== undefined ? decal.topRatio : 0.5;
-      // AI decal scales are intentionally conservative: addLogo already fits
-      // an image to 1/8 of the canvas, so large model values must not amplify it.
       const requestedScale = Number.isFinite(Number(decal.scale)) ? Number(decal.scale) : 0.6;
-      const scaleVal = Math.min(1, Math.max(0.1, requestedScale)) * 0.65;
+      const decalScale = Math.min(1, Math.max(0.1, requestedScale));
       const src = decal.assetUrl || null;
       if (!src || decal.status === 'failed' || decal.status === 'not_requested') {
         console.warn('[AI Design] Skipped decal without a generated asset:', {
@@ -2478,13 +2727,23 @@ const applyDecalsAndTexts = async (editor, targetData, decals, texts) => {
           continue;
         }
 
-        imgObj.set({
-          scaleX: imgObj.scaleX * scaleVal,
-          scaleY: imgObj.scaleY * scaleVal,
-        });
+        // Size by the garment panel the logo sits on, not by the canvas size:
+        // the longer side of the (trimmed) logo = panel width x scale x 0.5,
+        // so scale 0.2-0.5 gives a 10%-25% wide crest on any canvas resolution.
+        const panelRect = decalPanelRect(editor, decal, W * leftRatio, H * topRatio);
+        const targetSize = panelRect ? panelRect.width * decalScale * 0.5 : W * decalScale * 0.25;
+        const longest = Math.max(imgObj.width || 1, imgObj.height || 1);
+        const fitted = targetSize / longest;
+        imgObj.set({ scaleX: fitted, scaleY: fitted });
+        imgObj.setCoords?.();
         // Keep semantic decals above panel artwork, overlays, and trim layers.
         editor.canvas.bringObjectToFront?.(imgObj);
         targetData.logos.unshift({ id: imgObj.id, url: decalImageSrc, originalUrl: src });
+        if (registry) {
+          registry.decals[layerKeyOf('decal', decal, index)] = {
+            fabricId: imgObj.id, left: imgObj.left, top: imgObj.top, scaleX: imgObj.scaleX,
+          };
+        }
         console.info('[AI Design] Decal applied:', {
           role: decal.role,
           targetSlotId: decal.targetSlotId,
@@ -2513,7 +2772,7 @@ const applyDecalsAndTexts = async (editor, targetData, decals, texts) => {
     })),
   });
   if (Array.isArray(texts) && texts.length) {
-    for (const txt of texts) {
+    for (const [index, txt] of texts.entries()) {
       const targetRegion = txt.targetRegion || (
         ['PLAYER_NAME', 'NUMBER_BACK'].includes(txt.targetPathId) ? 'BACK_BODY' : 'FRONT_BODY'
       );
@@ -2586,6 +2845,17 @@ const applyDecalsAndTexts = async (editor, targetData, decals, texts) => {
         editor.canvas.bringObjectToFront?.(newText);
         textOptions.id = newText.id;
         targetData.texts.unshift(textOptions);
+        if (registry) {
+          registry.texts[layerKeyOf('text', txt, index)] = {
+            fabricId: newText.id,
+            region: targetRegion,
+            renderedSize: (newText.fontSize || 0) * (newText.scaleY || 1),
+            left: newText.left,
+            top: newText.top,
+            text: newText.text,
+            fill: newText.fill,
+          };
+        }
         console.info('[AI Design] Text applied:', {
           text: txt.text,
           targetPathId: txt.targetPathId,
@@ -2838,7 +3108,9 @@ const applyDesignToJersey = async () => {
     }
   }
 
-  await applyDecalsAndTexts(editor, targetData, result.decals, result.texts);
+  // A full design replaces every text / logo of the piece (cleared above).
+  aiLayerRegistry[primaryPiece] = { texts: {}, decals: {} };
+  await applyDecalsAndTexts(editor, targetData, result.decals, result.texts, primaryPiece);
 
   // Flush Fabric's draw synchronously before marking the Three.js texture dirty.
   editor.canvas.renderAll();
