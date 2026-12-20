@@ -546,6 +546,7 @@
               :logos="currentRenderData.logos"
               :jerseyParts="currentRenderData.colors"
               :defaultLogoVisible="defaultLogoVisible"
+              :isActive="currentTab === 'logo'"
               :modelType="modelType"
               :sportType="currentProduct?.sportType"
               :world="worldInstance || {}"
@@ -560,6 +561,9 @@
               @fitLogoToPanel="handleFitLogoToPanel"
               @layerAction="handleLogoLayerAction"
               @setLogoSize="handleLogoSizeChange"
+              @deleteAiOverlay="handleDeleteAiOverlay"
+              @highlightPanel="handleHighlightPanel"
+              @clearPanelHighlight="handleClearPanelHighlight"
             />
             <ColorTab
               v-if="currentTab === 'color'"
@@ -781,20 +785,41 @@ const redo = async () => {
  * Only this layer kind is handled here — text/logo deletion stays on their
  * existing dedicated buttons, unaffected.
  */
+const removeAiOverlay = (editor, obj) => {
+  if (!editor || !obj || obj.designLayerType !== 'panel-overlay') return false;
+  if (editor.canvas.getActiveObject?.() === obj) editor.canvas.discardActiveObject();
+  editor.removeObjectById(obj.id);
+  editor.canvas.requestRenderAll();
+  editor.markTextureNeedsUpdate?.();
+  saveHistoryState('删除 AI 生成图层');
+  return true;
+};
+
 const removeSelectedAiOverlay = () => {
   if (!world) return false;
   for (const key in world.resource) {
     const editor = world.getSvgEditorByType(key);
     const obj = editor?.canvas?.getActiveObject?.();
-    if (!obj || obj.designLayerType !== 'panel-overlay' || obj.isEditing) continue;
-    editor.canvas.discardActiveObject();
-    editor.removeObjectById(obj.id);
-    editor.canvas.requestRenderAll();
-    editor.markTextureNeedsUpdate?.();
-    saveHistoryState('删除 AI 生成图层');
-    return true;
+    if (!obj || obj.isEditing) continue;
+    if (removeAiOverlay(editor, obj)) return true;
   }
   return false;
+};
+
+/** Delete one AI-generated layer by id, from the LogoTab's "AI 生成图层" list. */
+const handleDeleteAiOverlay = ({ id } = {}) => {
+  if (!world || !id) return;
+  const editor = world.getSvgEditorByType(modelType.value);
+  const obj = editor?.canvas?.getObjectById?.(id);
+  removeAiOverlay(editor, obj);
+};
+
+/** Hover/active highlight of the panel a layer is (or would be) clipped to — ephemeral, no history entry. */
+const handleHighlightPanel = ({ panelId, kind } = {}) => {
+  world?.getSvgEditorByType(modelType.value)?.highlightPanel(panelId, kind || 'hover');
+};
+const handleClearPanelHighlight = ({ kind } = {}) => {
+  world?.getSvgEditorByType(modelType.value)?.clearPanelHighlight(kind);
 };
 
 /** True while the user is typing somewhere (an input/textarea/contenteditable, or a Fabric text object being edited). */

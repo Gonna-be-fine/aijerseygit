@@ -36,6 +36,7 @@ export async function applyDesignDocumentOverlays(document, editor, options = {}
         overlay.regionId,
         {
           id: overlay.id,
+          description: overlay.description || '',
           position: overlay.position,
           fit: overlay.type === 'image' ? overlay.fit : 'contain',
           rotation: overlay.rotation,
@@ -79,6 +80,7 @@ export async function applyDesignDocumentOverlays(document, editor, options = {}
       }
       const shapes = await editor.addRegionLayers(overlay.sourceRegionId, [{
         id: overlay.id,
+        description: overlay.description || '',
         fill: overlay.fill,
         stroke: overlay.stroke,
         strokeWidth: overlay.strokeWidth,

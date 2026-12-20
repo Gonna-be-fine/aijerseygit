@@ -118,6 +118,9 @@ class FabricEditor {
   getJson() {
     const saveJson = this.canvas.toObject([
       'id',
+      'designLayerType',
+      'designZIndex',
+      'description',
       'selectable',
       '_originalFill',
       'patternMeta',
@@ -708,6 +711,52 @@ class FabricEditor {
       this.canvas.getObjects().find((obj) => obj.id && (obj.id === panelId || obj.id.startsWith(panelId)));
   }
 
+  /**
+   * Draw a dashed outline over a panel's bounding box so the customer can see
+   * which region a layer (a logo or an AI-generated graphic) is clipped to.
+   * `kind` controls the styling: 'hover' (brighter, while pointing at a panel
+   * choice) vs 'active' (softer, persistent for the currently selected
+   * layer's clip panel). Only one outline of each kind exists at a time.
+   */
+  highlightPanel(panelId, kind = 'hover') {
+    this.clearPanelHighlight(kind);
+    const panel = panelId && this.findPanelById(panelId);
+    if (!panel) return null;
+    const rect = panel.getBoundingRect();
+    const outline = new fabric.Rect({
+      id: `__panel-highlight-${kind}`,
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      fill: 'transparent',
+      stroke: kind === 'hover' ? '#6366f1' : '#34d399',
+      strokeWidth: kind === 'hover' ? 2 : 1.5,
+      strokeDashArray: kind === 'hover' ? [6, 4] : [3, 5],
+      selectable: false,
+      evented: false,
+      excludeFromExport: true,
+    });
+    this.canvas.add(outline);
+    this.canvas.bringObjectToFront?.(outline) ?? this.canvas.bringToFront?.(outline);
+    this.canvas.requestRenderAll();
+    return outline;
+  }
+
+  /** Remove the hover and/or active panel-highlight outline(s). */
+  clearPanelHighlight(kind) {
+    const kinds = kind ? [kind] : ['hover', 'active'];
+    let changed = false;
+    for (const k of kinds) {
+      const existing = this.canvas.getObjectById(`__panel-highlight-${k}`);
+      if (existing) {
+        this.canvas.remove(existing);
+        changed = true;
+      }
+    }
+    if (changed) this.canvas.requestRenderAll();
+  }
+
   async restoreObjectClips() {
     // Restore clips for every clipped Fabric object, not only Logo objects.
     for (const obj of this.canvas.getObjects()) {
@@ -778,6 +827,7 @@ class FabricEditor {
       const shape = await panel.clone();
       shape.set({
         id: objectId,
+        description: layer.description || '',
         fill: layer.fill,
         stroke: layer.stroke || null,
         strokeWidth: Number.isFinite(layer.strokeWidth) ? layer.strokeWidth : 0,
@@ -862,6 +912,7 @@ class FabricEditor {
 
       const shape = new fabric.Polygon(points, {
         id: objectId,
+        description: overlay.description || '',
         fill: overlay.fill,
         stroke: overlay.stroke || null,
         strokeWidth: Number.isFinite(overlay.strokeWidth) ? overlay.strokeWidth : 0,
@@ -1159,6 +1210,7 @@ class FabricEditor {
 
     image.set({
       id: options.id || this.getNextLogoId(),
+      description: options.description || '',
       sourceUrl: url,
       left,
       top,
