@@ -773,9 +773,50 @@ const redo = async () => {
   }
 };
 
+/**
+ * Delete the AI-generated graphic/overlay layer currently selected on any
+ * piece's canvas (side panels, halftones, sashes, reference artwork images...).
+ * These objects are already selectable and tagged `designLayerType ===
+ * 'panel-overlay'` by FabricEditor; there was simply no delete entry point.
+ * Only this layer kind is handled here — text/logo deletion stays on their
+ * existing dedicated buttons, unaffected.
+ */
+const removeSelectedAiOverlay = () => {
+  if (!world) return false;
+  for (const key in world.resource) {
+    const editor = world.getSvgEditorByType(key);
+    const obj = editor?.canvas?.getActiveObject?.();
+    if (!obj || obj.designLayerType !== 'panel-overlay' || obj.isEditing) continue;
+    editor.canvas.discardActiveObject();
+    editor.removeObjectById(obj.id);
+    editor.canvas.requestRenderAll();
+    editor.markTextureNeedsUpdate?.();
+    saveHistoryState('删除 AI 生成图层');
+    return true;
+  }
+  return false;
+};
+
+/** True while the user is typing somewhere (an input/textarea/contenteditable, or a Fabric text object being edited). */
+const isTypingContext = () => {
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return true;
+  if (!world) return false;
+  for (const key in world.resource) {
+    const obj = world.getSvgEditorByType(key)?.canvas?.getActiveObject?.();
+    if (obj?.isEditing) return true;
+  }
+  return false;
+};
+
 const handleKeyDown = (e) => {
   const isCtrlOrCmd = e.ctrlKey || e.metaKey;
-  if (!isCtrlOrCmd) return;
+  if (!isCtrlOrCmd) {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !isTypingContext()) {
+      if (removeSelectedAiOverlay()) e.preventDefault();
+    }
+    return;
+  }
   
   if (e.key === 'z' || e.key === 'Z') {
     e.preventDefault();

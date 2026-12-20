@@ -2,742 +2,44 @@
   <div class="space-y-4 pb-6">
     <!-- Header Area -->
     <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800/80">
-      <div class="flex flex-col">
-        <h3 class="text-xs font-bold text-slate-800 dark:text-slate-100 uppercase flex items-center gap-2 tracking-wider">
-          <font-awesome-icon :icon="['fas', 'palette']" class="text-indigo-500 animate-pulse" />
-          <span>AI 专属设计师手稿坊</span>
-        </h3>
-        <p class="text-[9px] text-slate-400 dark:text-slate-500 mt-0.5">真正像时装设计师一样提炼灵感、拼配色彩与定制徽章</p>
-      </div>
-      <div class="flex items-center gap-1.5">
+      <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">AI 设计</h3>
+      <div class="flex items-center gap-1.5 relative">
         <span
           v-if="userStore.isLoggedIn"
-          class="text-[9px] bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-900/50"
+          class="text-xs bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 font-bold px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-900/50"
         >
           {{ userStore.userInfo.pointsBalance || 0 }} 积分
         </span>
         <router-link
           v-if="userStore.isLoggedIn"
           to="/recharge"
-          class="text-[9px] bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 font-bold px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 transition"
+          class="text-xs bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 font-bold px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 hover:border-indigo-400 hover:text-indigo-600 transition"
         >
           充值
         </router-link>
-        <span class="text-[9px] bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-bold px-2 py-0.5 rounded-md border border-indigo-205">
-          Studio V3
-        </span>
-      </div>
-    </div>
-
-    <!-- AI Mode Sub-Tabs -->
-    <div class="flex p-0.5 bg-slate-100 dark:bg-slate-900/40 rounded-xl border border-slate-200/40 dark:border-slate-800/65">
-      <button 
-        @click="activeSubTab = 'design'"
-        type="button"
-        :class="activeSubTab === 'design' ? 'bg-white dark:bg-slate-800 text-indigo-750 dark:text-indigo-400 font-extrabold shadow-sm' : 'text-slate-500 hover:text-slate-705 dark:text-slate-400 font-semibold'"
-        class="flex-1 py-1.5 text-center text-[10px] rounded-lg transition-all cursor-pointer select-none"
-      >
-        <font-awesome-icon :icon="['fas', 'palette']" class="mr-1 text-[8.5px]" />
-        AI 灵感设计
-      </button>
-      <button 
-        @click="activeSubTab = 'chat'"
-        type="button"
-        :class="activeSubTab === 'chat' ? 'bg-white dark:bg-slate-800 text-indigo-750 dark:text-indigo-400 font-extrabold shadow-sm' : 'text-slate-500 hover:text-slate-705 dark:text-slate-400 font-semibold'"
-        class="flex-1 py-1.5 text-center text-[10px] rounded-lg transition-all cursor-pointer select-none"
-      >
-        <font-awesome-icon :icon="['fas', 'comments']" class="mr-1 text-[8.5px]" />
-        AI 对话修改
-      </button>
-      <button 
-        @click="activeSubTab = 'logo-gen'"
-        type="button"
-        :class="activeSubTab === 'logo-gen' ? 'bg-white dark:bg-slate-800 text-indigo-750 dark:text-indigo-400 font-extrabold shadow-sm' : 'text-slate-500 hover:text-slate-705 dark:text-slate-400 font-semibold'"
-        class="flex-1 py-1.5 text-center text-[10px] rounded-lg transition-all cursor-pointer select-none"
-      >
-        <font-awesome-icon :icon="['fas', 'stamp']" class="mr-1 text-[8.5px]" />
-        AI 独创印花
-      </button>
-      <button 
-        @click="activeSubTab = 'model'"
-        type="button"
-        :class="activeSubTab === 'model' ? 'bg-white dark:bg-slate-800 text-indigo-750 dark:text-indigo-400 font-extrabold shadow-sm' : 'text-slate-500 hover:text-slate-705 dark:text-slate-400 font-semibold'"
-        class="flex-1 py-1.5 text-center text-[10px] rounded-lg transition-all cursor-pointer select-none"
-      >
-        <font-awesome-icon :icon="['fas', 'user']" class="mr-1 text-[8.5px]" />
-        模特试穿宣传
-      </button>
-    </div>
-
-    <!-- Tab 1: AI Design Generator -->
-    <div v-if="activeSubTab === 'design'" class="space-y-4">
-      <!-- Alert if API Key is not set -->
-      <div 
-        v-if="!hasApiKey" 
-        class="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200/55 dark:border-amber-900/40 rounded-xl flex items-start gap-2.5"
-      >
-        <svg class="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-        </svg>
-        <div class="text-[10px] text-amber-800 dark:text-amber-400 leading-relaxed">
-          <span class="font-bold block mb-0.5">设计工坊提示</span>
-          当前处于<b>本地高级设计师模组</b>。我们将加载内置全套启发式灵感算法，为您推荐最纯正的运动美学要素、色彩和专属材质。
-        </div>
-      </div>
-
-      <!-- Quick Inspiration Presets -->
-      <div class="space-y-1.5">
-        <span class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">🎨 经典主张与设计意向推介</span>
-        <div class="grid grid-cols-2 gap-2">
-          <button 
-            v-for="preset in presets" 
-            :key="preset.name"
-            @click="applyPreset(preset)"
-            type="button"
-            class="p-2.5 text-left rounded-xl border border-slate-205 dark:border-slate-800 bg-white dark:bg-slate-900/50 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-sm transition-all text-xs cursor-pointer active:scale-97 group"
-          >
-            <div class="flex items-center justify-between">
-              <span class="font-extrabold text-slate-700 dark:text-slate-300 block group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                {{ preset.name }}
-              </span>
-              <span class="text-[8px] px-1 bg-slate-100 dark:bg-slate-800 font-medium text-slate-500 dark:text-slate-400 rounded scale-90">{{ preset.styleTag }}</span>
-            </div>
-            <span class="text-[9px] text-slate-400 dark:text-slate-500 block truncate mt-1 leading-tight">{{ preset.prompt }}</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Interactive Prompt Box -->
-      <div class="space-y-2">
-        <div class="flex items-center justify-between">
-          <span class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">💡 阐述您的定制理念或服装概念</span>
-          <button 
-            v-if="userPrompt" 
-            @click="userPrompt = ''"
-            type="button" 
-            class="text-[10px] text-red-500 hover:text-red-600 cursor-pointer font-bold"
-          >
-            清空
-          </button>
-        </div>
-        <div class="relative">
-          <textarea
-            v-model="userPrompt"
-            rows="3"
-            placeholder="可以用中文描述你想传达的氛围，例如：'我想做一个富有街头狂野感的篮球服，衣服要红黑碰撞，胸前有一圈弯曲的 PHOENIX 字样，搭配火焰般热烈的神话生物纹样贴纸'..."
-            class="w-full p-3.5 border border-slate-250 dark:border-slate-800/80 bg-white dark:bg-slate-950 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-650 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-all resize-none shadow-sm leading-relaxed"
-          ></textarea>
-          <span class="absolute bottom-2 right-2 text-[8px] text-slate-400 bg-slate-50 dark:bg-slate-900 border border-slate-150 dark:border-slate-800 px-1.5 py-0.5 rounded-md font-mono">
-            {{ userPrompt.length }} 字符
-          </span>
-        </div>
-      </div>
-
-      <!-- Creative Controls Box -->
-      <div class="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/20 space-y-3">
-        <div class="flex items-center justify-between">
-          <div class="flex flex-col">
-            <span class="text-xs font-bold text-slate-700 dark:text-slate-300">智能矢量印花检索</span>
-            <p class="text-[9px] text-slate-400 dark:text-slate-500 mt-0.5">从系统大数据库中自适应匹配检索最贴合理念的优质矢量材质</p>
-          </div>
-          <label class="relative inline-flex items-center cursor-pointer select-none">
-            <input type="checkbox" v-model="autoSelectSVG" class="sr-only peer">
-            <div class="w-8 h-4 bg-slate-250 peer-focus:outline-none rounded-full peer dark:bg-slate-800 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all dark:border-slate-600 peer-checked:bg-indigo-600"></div>
-          </label>
-        </div>
-
-        <div class="h-px bg-slate-150 dark:bg-slate-800/80 my-1"></div>
-
-        <div class="flex items-center justify-between">
-          <div class="flex flex-col">
-            <span class="text-xs font-bold text-slate-700 dark:text-slate-300">生成式 AI 绘图贴画 (Badge)</span>
-            <p class="text-[9px] text-slate-400 dark:text-slate-500 mt-0.5">开启 Imagen 专属创意画贴精修，生成完美剥离白底的透明 PNG (需要API Key)</p>
-          </div>
-          <label class="relative inline-flex items-center cursor-pointer select-none">
-            <input type="checkbox" v-model="generateCustomDecal" :disabled="!hasApiKey" class="sr-only peer">
-            <div @click="handleCustomDecalClick" class="w-8 h-4 bg-slate-250 peer-focus:outline-none rounded-full peer dark:bg-slate-800 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all dark:border-slate-600 peer-checked:bg-indigo-600" :class="{'opacity-50 cursor-not-allowed': !hasApiKey}"></div>
-          </label>
-        </div>
-
-        <!-- Option B: Sync Pants color if suit is selected -->
-        <template v-if="isSuitProduct">
-          <div class="h-px bg-slate-150 dark:bg-slate-800/80 my-1"></div>
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex flex-col">
-              <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400">AI 设计范围</span>
-              <p class="text-[9px] text-slate-400 dark:text-slate-500 mt-0.5">只改一件时，另一件保持不变并作为参照</p>
-            </div>
-            <div class="flex rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden text-[10px] font-semibold">
-              <button
-                v-for="option in suitScopeOptions"
-                :key="option.value"
-                type="button"
-                @click="suitDesignScope = option.value"
-                :class="[
-                  'px-2 py-1 transition-colors',
-                  suitDesignScope === option.value
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:text-indigo-500'
-                ]"
-              >{{ option.label }}</button>
-            </div>
-          </div>
-          <div class="flex items-center justify-between">
-            <div class="flex flex-col">
-              <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
-                <font-awesome-icon :icon="['fas', 'sync-alt']" class="text-[10px]" />
-                <span>整套色彩同步机制</span>
-              </span>
-              <p class="text-[9px] text-slate-400 dark:text-slate-500 mt-0.5">手动改上衣衣身颜色时同步到裤腿；AI 生成套装时会单独设计配套球裤（侧缝条、侧拼片、腰头、裤脚等）</p>
-            </div>
-            <label class="relative inline-flex items-center cursor-pointer select-none">
-              <input type="checkbox" v-model="syncPantColor" class="sr-only peer">
-              <div class="w-8 h-4 bg-slate-250 peer-focus:outline-none rounded-full peer dark:bg-slate-800 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all dark:border-slate-600 peer-checked:bg-indigo-600"></div>
-            </label>
-          </div>
-        </template>
-      </div>
-
-      <!-- Generating State / Loader -->
-      <div 
-        v-if="isGenerating" 
-        class="p-5 border border-indigo-200/40 dark:border-indigo-900/30 bg-indigo-50/10 dark:bg-indigo-950/10 rounded-2xl flex flex-col items-center justify-center text-center space-y-3"
-      >
-        <div class="relative w-12 h-12">
-          <div class="absolute inset-0 rounded-full border-4 border-slate-100 dark:border-slate-900"></div>
-          <div class="absolute inset-0 rounded-full border-4 border-indigo-500 border-t-transparent animate-spin"></div>
-        </div>
-        <div>
-          <span class="text-xs font-bold text-slate-700 dark:text-slate-300 block">
-            {{ currentLoadingStep || 'AI 正在构思服装定制画册...' }}
-          </span>
-          <span class="text-[10px] text-slate-400 dark:text-slate-500 block mt-1">分析色彩深度对冲，遴选适配矢量微章，排布字型印花比例...</span>
-        </div>
-      </div>
-
-      <!-- Generate Button -->
-      <button
-        v-if="!isGenerating"
-        @click="triggerAIGeneration"
-        type="button"
-        :disabled="!userPrompt.trim()"
-        class="w-full py-3 px-4 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-505 text-white rounded-xl text-xs font-bold cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:shadow-lg hover:-translate-y-0.5 active:scale-97"
-      >
-        <font-awesome-icon :icon="['fas', 'wand-magic-sparkles']" />
-        <span>生成结构化球衣设计方案</span>
-      </button>
-
-      <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 space-y-2">
-        <label for="panel-image-target-region" class="block text-[10px] font-bold text-slate-600 dark:text-slate-300">
-          图案应用区域
-        </label>
-        <select
-          id="panel-image-target-region"
-          v-model="panelImageTargetRegion"
-          :disabled="isGeneratingPanelImage || isGeneratingAgentPanelDesign"
-          class="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-indigo-500 disabled:opacity-50"
-        >
-          <option value="FRONT_BODY">前片</option>
-          <option value="BACK_BODY">后片</option>
-          <option value="LEFT_SLEEVE">左袖</option>
-          <option value="RIGHT_SLEEVE">右袖</option>
-        </select>
-        <p class="text-[9px] text-slate-400 dark:text-slate-500">
-          后端会根据所选板片的真实 SVG 尺寸自动计算生成比例。
-        </p>
-      </div>
-
-      <button
-        type="button"
-        @click="triggerPanelImageGeneration"
-        :disabled="isGeneratingPanelImage || isGeneratingAgentPanelDesign || !userPrompt.trim()"
-        class="w-full py-2.5 px-4 flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer transition disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        <font-awesome-icon :icon="['fas', 'image']" :spin="isGeneratingPanelImage" />
-        <span>{{ isGeneratingPanelImage ? '正在生成图案并裁剪...' : '生成图案并裁剪到所选区域 · 8 积分' }}</span>
-      </button>
-
-      <button
-        type="button"
-        @click="triggerAgentPanelDesign"
-        :disabled="isGeneratingAgentPanelDesign || isGeneratingPanelImage || !userPrompt.trim()"
-        class="w-full py-3 px-4 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold cursor-pointer transition disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        <font-awesome-icon :icon="['fas', 'wand-magic-sparkles']" :spin="isGeneratingAgentPanelDesign" />
-        <span>{{ isGeneratingAgentPanelDesign ? 'Agent 正在分析区域并生成图案...' : 'Agent 自动分配区域并生成图案 · 8 积分/区域' }}</span>
-      </button>
-
-      <!-- Reference image -> editable design ("就按这个做") test entry -->
-      <div class="p-3 rounded-xl border border-dashed border-amber-300 dark:border-amber-800/70 bg-amber-50/40 dark:bg-amber-950/10 space-y-2">
-        <div class="flex items-center justify-between">
-          <h4 class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100">参考图还原测试</h4>
-          <span class="text-[8px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">测试</span>
-        </div>
-        <p class="text-[9px] text-slate-500 dark:text-slate-400">上传一张球衣图片（平铺图或穿着照），后端解析后还原成可编辑设计，并自动应用到当前球衣。</p>
-        <input
-          ref="referenceFileInput"
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          class="block w-full text-[9px] text-slate-500 file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-[9px] file:font-bold file:bg-slate-900 file:text-white"
-          @change="onReferenceFileChange"
-        />
-        <div v-if="referenceImageDataUrl" class="grid grid-cols-2 gap-2">
-          <div>
-            <p class="text-[8px] text-slate-400 mb-1">参考图</p>
-            <img :src="referenceImageDataUrl" alt="参考图" class="w-full rounded-lg border border-slate-200 dark:border-slate-800 object-contain bg-white" />
-          </div>
-          <div v-if="referenceResult" class="text-[9px] text-slate-600 dark:text-slate-300 space-y-1">
-            <p class="text-[8px] text-slate-400">结果</p>
-            <p>{{ referenceResult.message }}</p>
-            <p v-if="referenceResult.compiled">
-              图形库 {{ referenceResult.compiled.graphics?.length || 0 }} 个 ·
-              未覆盖 {{ referenceResult.compiled.unresolved?.length || 0 }} 个
-            </p>
-            <p v-if="referenceResult.design?.referenceArtwork">
-              复杂图案：生成 {{ referenceResult.design.referenceArtwork.generated || 0 }} ·
-              跳过 {{ referenceResult.design.referenceArtwork.skipped?.length || 0 }}
-            </p>
-            <p v-if="referenceResult.timings?.total">总耗时 {{ (referenceResult.timings.total / 1000).toFixed(1) }}s</p>
-          </div>
-        </div>
-        <input
-          v-model="referencePrompt"
-          type="text"
-          maxlength="1000"
-          placeholder="补充说明（可选），例如：参考快船队主场球衣"
-          class="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[10px]"
-        />
-        <div class="flex flex-wrap gap-3 text-[9px] text-slate-600 dark:text-slate-300">
-          <label class="flex items-center gap-1 cursor-pointer">
-            <input v-model="referenceAnalysisOnly" type="checkbox" />
-            只做视觉解析（不扣分）
-          </label>
-          <label class="flex items-center gap-1 cursor-pointer">
-            <input v-model="referenceSkipArtwork" type="checkbox" />
-            跳过复杂图案生成
-          </label>
-        </div>
         <button
           type="button"
-          @click="realizeReferenceImage"
-          :disabled="!referenceImageDataUrl || isRealizingReference"
-          class="w-full py-2 rounded-lg text-[10px] font-bold bg-amber-500 hover:bg-amber-400 text-white transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          @click="showMoreMenu = !showMoreMenu"
+          title="更多"
+          class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-400 transition cursor-pointer"
         >
-          <font-awesome-icon :icon="['fas', 'image']" :spin="isRealizingReference" />
-          <span>{{ isRealizingReference ? '正在解析并还原...' : referenceAnalysisOnly ? '只解析这张图' : `就按这张图做 · ${aiPointCosts.design} 积分` }}</span>
+          <font-awesome-icon :icon="['fas', 'ellipsis']" />
         </button>
-        <div v-if="referenceResult" class="space-y-1">
-          <details class="text-[9px]">
-            <summary class="cursor-pointer text-slate-500">编译结果 compiled</summary>
-            <pre class="mt-1 p-2 rounded bg-slate-900 text-slate-100 text-[8px] max-h-64 overflow-auto whitespace-pre-wrap">{{ JSON.stringify(referenceResult.compiled, null, 2) }}</pre>
-          </details>
-          <details class="text-[9px]">
-            <summary class="cursor-pointer text-slate-500">视觉解析 visualAnalysis</summary>
-            <pre class="mt-1 p-2 rounded bg-slate-900 text-slate-100 text-[8px] max-h-64 overflow-auto whitespace-pre-wrap">{{ JSON.stringify(referenceResult.visualAnalysis, null, 2) }}</pre>
-          </details>
-          <details v-if="referenceResult.design?.referenceArtwork?.skipped?.length" class="text-[9px]">
-            <summary class="cursor-pointer text-slate-500">跳过的复杂图案</summary>
-            <pre class="mt-1 p-2 rounded bg-slate-900 text-slate-100 text-[8px] max-h-40 overflow-auto whitespace-pre-wrap">{{ JSON.stringify(referenceResult.design.referenceArtwork.skipped, null, 2) }}</pre>
-          </details>
-          <div v-if="referenceResult.design?.referenceArtwork?.jobs?.length" class="space-y-2">
-            <p class="text-[9px] font-bold text-slate-500">复杂图案逐项（左：参考图 + 裁剪框，右：生成结果）</p>
-            <div
-              v-for="job in referenceResult.design.referenceArtwork.jobs"
-              :key="job.id"
-              class="p-2 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1"
-            >
-              <p class="text-[8px] text-slate-500">
-                {{ job.id }} · {{ job.side === 'front' ? '正面' : '背面' }} · {{ job.printKind }} · {{ job.mode === 'inpaint' ? '局部重绘（遮罩）' : job.mode === 'edit' ? '参考图编辑' : '纯文字生成' }} · 裁剪{{ job.cropSource === 'garment' ? '整件' : job.cropSource === 'element' ? '局部' : '无' }}{{ job.occluded ? '（下方被遮挡，已要求延展）' : '' }}{{ job.regionIds?.length > 1 ? ' · 正反面共用' : '' }} · {{ (job.elapsedMs / 1000).toFixed(1) }}s
-              </p>
-              <p class="text-[8px] text-slate-400">{{ job.description }}</p>
-              <div class="grid gap-2 items-start" :class="job.inputUrl ? 'grid-cols-3' : 'grid-cols-2'">
-                <div class="relative self-start">
-                  <img :src="referenceImageDataUrl" alt="参考图" class="w-full block rounded border border-slate-200 dark:border-slate-800" />
-                  <div
-                    v-if="job.crop"
-                    class="absolute border-2 border-rose-500 bg-rose-500/10 pointer-events-none"
-                    :style="{ left: job.crop.x * 100 + '%', top: job.crop.y * 100 + '%', width: job.crop.width * 100 + '%', height: job.crop.height * 100 + '%' }"
-                  ></div>
-                </div>
-                <div v-if="job.inputUrl">
-                  <img :src="job.inputUrl" alt="送给模型的图（紫色 = 重绘区域）" class="w-full rounded border border-slate-200 dark:border-slate-800 bg-white" />
-                  <p class="text-[8px] text-slate-400 mt-0.5">紫色为重绘区域 · 占 {{ Math.round((job.maskedRatio || 0) * 100) }}%</p>
-                </div>
-                <div>
-                  <img v-if="job.url" :src="job.url" alt="生成结果" class="w-full rounded border border-slate-200 dark:border-slate-800 bg-white" />
-                  <p v-else class="text-[8px] text-rose-500 break-all">{{ job.error || '失败' }}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-          <details class="text-[9px]">
-            <summary class="cursor-pointer text-slate-500">耗时 timings</summary>
-            <pre class="mt-1 p-2 rounded bg-slate-900 text-slate-100 text-[8px] whitespace-pre-wrap">{{ JSON.stringify(referenceResult.timings, null, 2) }}</pre>
-          </details>
-          <button
-            v-if="referenceResult.status === 'design_ready'"
-            type="button"
-            @click="applyDesignToJersey"
-            class="w-full py-1.5 rounded-lg text-[9px] font-bold border border-amber-400 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30"
-          >
-            重新应用到球衣
+        <div v-if="showMoreMenu" class="fixed inset-0 z-20" @click="showMoreMenu = false"></div>
+        <div
+          v-if="showMoreMenu"
+          class="absolute right-0 top-9 w-48 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-1.5 z-30"
+        >
+          <button type="button" @click="openModelSheet" class="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+            <span class="flex items-center gap-2"><font-awesome-icon :icon="['fas', 'shirt']" class="text-indigo-500" />模特试穿</span>
+            <span class="text-slate-400">{{ aiPointCosts.modelTryOn }} 积分</span>
           </button>
-        </div>
-      </div>
-
-      <!-- Concept proposals from the current backend workflow -->
-      <div
-        v-if="conceptResult?.concepts?.length && !isGenerating"
-        class="space-y-3"
-      >
-        <div class="flex items-center justify-between">
-          <div>
-            <h4 class="text-xs font-extrabold text-slate-800 dark:text-slate-100">AI 概念提案</h4>
-            <p class="text-[9px] text-slate-500 dark:text-slate-400 mt-1">{{ conceptResult.message }}</p>
-          </div>
-          <span class="text-[9px] px-2 py-1 rounded-md bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
-            {{ conceptResult.concepts.length }} 张效果图
-          </span>
-        </div>
-
-        <div v-if="conceptResult.brief" class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800 space-y-1">
-          <p class="text-[10px] font-bold text-slate-700 dark:text-slate-200">{{ conceptResult.brief.theme }}</p>
-          <p class="text-[9px] text-slate-500 dark:text-slate-400">{{ conceptResult.brief.audience }}</p>
-          <div v-if="conceptResult.brief.keywords?.length" class="flex flex-wrap gap-1 pt-1">
-            <span v-for="word in conceptResult.brief.keywords" :key="word" class="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 text-[8px] text-slate-500">{{ word }}</span>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 gap-3">
-          <article
-            v-for="(concept, index) in conceptResult.concepts"
-            :key="concept.id"
-            class="overflow-hidden rounded-xl border bg-white dark:bg-slate-950 transition-all"
-            :class="selectedConcept?.id === concept.id ? 'border-indigo-500 ring-2 ring-indigo-500/20' : 'border-slate-200 dark:border-slate-800'"
-          >
-            <img
-              v-if="concept.imageUrl"
-              :src="concept.imageUrl"
-              :alt="concept.name || 'AI 球衣概念图'"
-              class="w-full aspect-[3/2] object-contain bg-slate-100 dark:bg-slate-900"
-            />
-            <div class="p-3 space-y-2">
-              <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                  <p class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100">{{ concept.name }}</p>
-                  <p class="text-[9px] text-indigo-600 dark:text-indigo-400 mt-0.5">{{ concept.designDirection }}</p>
-                </div>
-                <span v-if="selectedConcept?.id === concept.id" class="shrink-0 text-[8px] font-bold text-emerald-600">已选择</span>
-              </div>
-              <p class="text-[9px] leading-relaxed text-slate-600 dark:text-slate-400">{{ concept.designPhilosophy || concept.visualFocalPoint }}</p>
-              <div v-if="concept.palette?.length" class="flex flex-wrap gap-2">
-                <div v-for="color in concept.palette" :key="color.hex + color.name" class="flex items-center gap-1 text-[8px] text-slate-500">
-                  <span class="w-3 h-3 rounded-full border border-slate-200" :style="{ backgroundColor: color.hex }"></span>
-                  {{ color.name }} {{ color.hex }}
-                </div>
-              </div>
-              <div v-if="concept.panelIdeas?.length" class="space-y-1">
-                <p class="text-[8px] font-bold text-slate-400">版片 / 结构构想</p>
-                <ul class="list-disc pl-4 text-[8px] text-slate-500 space-y-0.5">
-                  <li v-for="idea in concept.panelIdeas" :key="idea">{{ idea }}</li>
-                </ul>
-              </div>
-              <button
-                type="button"
-                @click="selectDesignConcept(concept)"
-                :disabled="isSelectingConcept"
-                class="w-full py-2 rounded-lg text-[10px] font-bold transition-all disabled:opacity-50"
-                :class="selectedConcept?.id === concept.id ? 'bg-emerald-600 text-white' : 'bg-indigo-600 hover:bg-indigo-500 text-white'"
-              >
-                {{ selectingConceptId === concept.id ? '正在生成可编辑设计...' : selectedConcept?.id === concept.id && aiDesignResult ? '已生成设计数据' : selectedConcept?.id === concept.id ? '已选择此方案' : '采用此方案并生成可编辑设计' }}
-              </button>
-            </div>
-          </article>
-        </div>
-
-        <div v-if="selectedConcept" class="p-3 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20">
-          <p class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
-            {{ aiDesignResult ? '已生成最终可编辑设计数据' : '正在使用所选概念生成最终设计' }}
-          </p>
-          <p class="text-[9px] text-slate-600 dark:text-slate-400 mt-1">
-            {{ aiDesignResult ? '设计数据已就绪，可在下方查看配色、文字、徽章和图案方案，再一键应用到当前球衣。' : 'Agent 正在读取球衣模板的真实区域，并将概念转换为编辑器可识别的设计元素。' }}
-          </p>
-        </div>
-      </div>
-
-      <!-- Design Outputs / Interactive Sketchbook -->
-      <div 
-        v-if="aiDesignResult && !isGenerating" 
-        class="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 rounded-2xl shadow-md overflow-hidden space-y-0 animate-fadeIn"
-      >
-        <!-- Sketchbook Cover / Top branding -->
-        <div class="p-3 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
-          <div class="flex items-center gap-1.5">
-            <font-awesome-icon :icon="['fas', 'pencil-ruler']" class="text-indigo-400 text-xs" />
-            <span class="text-[10px] font-extrabold uppercase tracking-widest text-slate-200">Designer's Live Sketchbook</span>
-          </div>
-          <span class="text-[9px] text-indigo-400 font-bold bg-indigo-950 px-2 py-0.5 rounded border border-indigo-800">EXCLUSIVE</span>
-        </div>
-
-        <div class="p-4 space-y-4">
-          <!-- Rationale & Vibe Breakdown -->
-          <div class="space-y-1.5">
-            <span class="text-[10px] font-bold text-slate-400 dark:text-slate-505 uppercase tracking-wide block">💡 方案美学构思 (Design Concept)</span>
-            <div class="p-3 rounded-xl border border-indigo-100 dark:border-indigo-950/55 bg-indigo-50/20 dark:bg-indigo-950/20 space-y-2">
-              <p class="text-[10px] text-slate-700 dark:text-slate-350 leading-relaxed font-medium">
-                {{ aiDesignResult.explanation }}
-              </p>
-              <div v-if="aiDesignResult.colorsRationale" class="text-[9px] text-indigo-500 dark:text-indigo-400 font-semibold flex items-center gap-1 leading-normal border-t border-indigo-150/50 dark:border-indigo-900/40 pt-1.5">
-                <span>● 色彩主张：</span>
-                <span>{{ aiDesignResult.colorsRationale }}</span>
-              </div>
-              <div v-if="linkedPieceSummaries.length || pieceErrorSummaries.length" class="text-[9px] leading-normal border-t border-indigo-150/50 dark:border-indigo-900/40 pt-1.5 space-y-0.5">
-                <template v-for="item in linkedPieceSummaries" :key="item.pieceId">
-                  <div class="text-emerald-600 dark:text-emerald-400 font-semibold">● {{ item.label }}（{{ item.source === 'agent' ? 'AI 设计' : '按' + item.fromLabel + '联动' }}）：{{ item.mapped.join('，') }}</div>
-                  <div v-if="item.agentError" class="text-amber-600 dark:text-amber-400">AI 设计{{ item.label }}失败，已用联动结果：{{ item.agentError }}</div>
-                  <div v-if="item.skipped.length" class="text-slate-400 dark:text-slate-500">
-                    仅保留在{{ item.fromLabel }}：{{ item.skipped.map((skip) => skip.reason).join('；') }}
-                  </div>
-                </template>
-                <div v-for="item in pieceErrorSummaries" :key="'err-' + item.pieceId" class="text-amber-600 dark:text-amber-400 font-semibold">● {{ item.label }}生成失败：{{ item.error }}</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Cointegrated Apparel wireframe representation -->
-          <div class="relative py-4 bg-slate-50 dark:bg-slate-950 border border-slate-150 dark:border-slate-900 rounded-2xl flex flex-col items-center justify-center overflow-hidden">
-            <span class="absolute top-2 left-2 text-[8px] text-slate-400 font-bold uppercase tracking-wider font-mono">DRAFT SCHEMATIC</span>
-            
-            <!-- Miniature blueprint SVG of a sports shirt -->
-            <svg class="w-32 h-32 text-slate-300 dark:text-slate-800" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="1.2">
-              <!-- Main Jersey body outline -->
-              <path d="M15,25 L35,15 L45,21 L55,21 L65,15 L85,25 L78,45 L72,42 L72,85 L28,85 L28,42 L22,45 Z" :fill="aiDesignResult.jerseyColors?.FRONT_BODY || '#eceff1'" stroke-linejoin="round" />
-              <!-- Inner collar detailing -->
-              <path d="M45,21 Q50,26 55,21" :stroke="aiDesignResult.jerseyColors?.COLLAR || '#37474f'" stroke-width="2" />
-              <!-- Left shoulder accent line -->
-              <path d="M15,25 L28,42" :stroke="aiDesignResult.jerseyColors?.LEFT_SLEEVE || '#ffa000'" stroke-width="1.5" />
-              <!-- Right shoulder accent line -->
-              <path d="M85,25 L72,42" :stroke="aiDesignResult.jerseyColors?.LEFT_SLEEVE || '#ffa000'" stroke-width="1.5" />
-              <!-- Sleeve bands -->
-              <line x1="16" y1="28" x2="23" y2="33" :stroke="aiDesignResult.jerseyColors?.RIGHT_SLEEVE || '#37474f'" stroke-width="2" />
-              <line x1="84" y1="28" x2="77" y2="33" :stroke="aiDesignResult.jerseyColors?.RIGHT_SLEEVE || '#37474f'" stroke-width="2" />
-              <!-- Hem band -->
-              <line x1="28" y1="84" x2="72" y2="84" :stroke="aiDesignResult.jerseyColors?.RIGHT_SLEEVE || '#37474f'" stroke-width="2.5" />
-              
-              <!-- Schematic Label Placements -->
-              <text v-for="t in aiDesignResult.texts" :key="t.text" :x="50" :y="Number.isFinite(t.y) ? t.y * 100 - 10 : 58" text-anchor="middle" class="text-[6px] font-bold fill-slate-500 dark:fill-slate-400 pointer-events-none tracking-widest uppercase">
-                "{{ t.text }}"
-              </text>
-              <circle v-for="(d, index) in aiDesignResult.decals" :key="d.id || `${d.role}-${index}`" :cx="d.leftRatio ? d.leftRatio * 100 : 50" :cy="d.topRatio ? d.topRatio * 100 - 10 : 42" r="3" class="fill-indigo-500/25 stroke-indigo-500 pointer-events-none" />
-            </svg>
-
-            <!-- Hotspot Info labels below schematic -->
-            <div class="mt-2 text-[8.5px] text-slate-400 dark:text-slate-505 text-center flex flex-wrap gap-x-2 gap-y-1 items-center justify-center">
-              <span class="flex items-center gap-1">
-                <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> 衣服底色
-              </span>
-              <span class="flex items-center gap-1">
-                <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span> 材质锚点
-              </span>
-              <span class="flex items-center gap-1">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> 配色同步
-              </span>
-            </div>
-          </div>
-
-          <!-- 🎨 Element Section A: Colors Palette -->
-          <div class="space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-[10px] font-bold text-slate-400 dark:text-slate-550 uppercase tracking-wide flex items-center gap-1">
-                <font-awesome-icon :icon="['fas', 'palette']" class="text-indigo-550 text-[10px]" />
-                <span>🎨 精配色彩配方 (Apparel Color Formulas)</span>
-              </span>
-              <button 
-                @click="applyEntirePaletteOnly"
-                type="button"
-                class="text-[9px] font-extrabold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-150 dark:border-indigo-900/60 px-2 py-0.5 rounded hover:bg-indigo-100 transition-all cursor-pointer"
-              >
-                应用整套配色
-              </button>
-            </div>
-            <p class="text-[8.5px] text-slate-400 dark:text-slate-500">点击色片可<b>单独调试</b>并将该单色投射对应的服装位置</p>
-
-            <div class="grid grid-cols-2 gap-2">
-              <div 
-                v-for="(hex, key) in aiDesignResult.jerseyColors" 
-                :key="key"
-                @click="applySingleColor(key, hex)"
-                class="p-2 border border-slate-150/80 dark:border-slate-850 bg-slate-50/50 dark:bg-slate-900/10 rounded-xl flex items-center gap-3 hover:border-indigo-500 hover:bg-indigo-50/20 dark:hover:bg-indigo-950/10 cursor-pointer select-none transition-all group active:scale-97"
-                title="单独应用此位置色彩"
-              >
-                <div 
-                  class="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-800 shadow-sm relative group-hover:scale-105 transition-transform flex items-center justify-center text-[10px]" 
-                  :style="{ backgroundColor: hex }"
-                >
-                  <font-awesome-icon :icon="['fas', 'check']" class="text-white drop-shadow opacity-0 group-hover:opacity-100 transition-opacity" />
-                </div>
-                <div class="flex flex-col min-w-0">
-                  <span class="text-[9px] text-slate-400 font-bold truncate">{{ getPartLabel(key) }}</span>
-                  <span class="text-[10px] text-slate-800 dark:text-slate-300 font-bold font-mono mt-0.5">{{ hex }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 🔤 Element Section B: Typography elements -->
-          <div v-if="aiDesignResult.texts && aiDesignResult.texts.length" class="space-y-2">
-            <span class="text-[10px] font-bold text-slate-400 dark:text-slate-550 uppercase tracking-wide flex items-center gap-1">
-              <font-awesome-icon :icon="['fas', 'font']" class="text-slate-400 text-[10px]" />
-              <span>🔤 提炼印字及排号 (Custom Typographic Elements)</span>
-            </span>
-            <p class="text-[8.5px] text-slate-400 dark:text-slate-500">设计师度身拟定的英文字型及对称性腹部数字，点击【投射】加入画布</p>
-
-            <div class="space-y-2">
-              <div 
-                v-for="(txt, idx) in aiDesignResult.texts" 
-                :key="idx" 
-                class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/20 border border-slate-150 dark:border-slate-850 hover:border-indigo-400 transition-all"
-              >
-                <div class="flex items-center gap-2.5">
-                  <div class="w-7 h-7 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-bold rounded-lg flex items-center justify-center text-xs border border-indigo-100 dark:border-indigo-900/60">
-                    {{ idx + 1 }}
-                  </div>
-                  <div class="flex flex-col">
-                    <span class="text-[10px] font-bold text-slate-800 dark:text-slate-200">"{{ txt.text }}"</span>
-                    <p class="text-[8.5px] text-slate-400 mt-0.5">
-                      字型: <span class="font-bold font-mono text-slate-500">{{ txt.fontFamily }}</span>
-                      <span class="mx-1">•</span> 样式: {{ txt.isCurved ? '曲面字' : '直行字' }} ({{ txt.isCurved ? '半径' + txt.curveValue : '标准' }})
-                    </p>
-                  </div>
-                </div>
-                
-                <div class="flex items-center gap-2">
-                  <div class="w-4 h-4 rounded-full border border-slate-300 shadow-sm" :style="{ backgroundColor: txt.fill }" title="印花填充色" />
-                  <button
-                    @click="applySingleText(txt)"
-                    type="button"
-                    class="px-2 py-1 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-205 dark:border-slate-800 rounded-lg text-[9px] font-bold text-indigo-600 dark:text-indigo-400 cursor-pointer active:scale-95 transition-all"
-                  >
-                    投射到样衣
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 🛡️ Element Section C: Materials & Badges Vault -->
-          <div v-if="aiDesignResult.decals && aiDesignResult.decals.length" class="space-y-2">
-            <span class="text-[10px] font-bold text-slate-400 dark:text-slate-550 uppercase tracking-wide flex items-center gap-1">
-              <font-awesome-icon :icon="['fas', 'shield-halved']" class="text-slate-400 text-[10px]" />
-              <span>🛡️ 主题徽记插图备选 (Badge & Crest Decals)</span>
-            </span>
-            <p class="text-[8.5px] text-slate-400 dark:text-slate-500">为以下徽章槽匹配了对应内生体系的矢量材质。您可以点击小磁贴一键穿戴投射，支持手动调整：</p>
-
-            <div class="space-y-3">
-              <div 
-                v-for="(decal, index) in aiDesignResult.decals" 
-                :key="decal.id || `${decal.role}-${index}`"
-                class="p-2.5 rounded-xl border border-slate-150 dark:border-slate-850 bg-slate-50/20 dark:bg-slate-900/10 space-y-1.5"
-              >
-                <div class="flex items-center justify-between">
-                  <span class="font-extrabold text-indigo-600 dark:text-indigo-400 text-[9.5px] flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-                    {{ getDecalRoleLabel(decal.role) }}
-                  </span>
-                  <span class="text-[8px] text-slate-400 font-mono scale-95 origin-right">
-                    相对投射位: ({{ (decal.leftRatio || 0.5).toFixed(1) }}, {{ (decal.topRatio || 0.5).toFixed(1) }})
-                  </span>
-                </div>
-                
-                <div v-if="decal.assetUrl && decal.status === 'completed'" class="flex justify-center py-2">
-                  <img :src="decal.assetUrl" :alt="decal.designIdea || decal.role" class="w-20 h-20 object-contain rounded-lg bg-white border border-slate-200 p-1" />
-                </div>
-                <p v-else-if="decal.status === 'failed'" class="text-[8.5px] text-rose-500">该徽标素材生成失败，可重新生成设计。</p>
-
-                <!-- If logo description provided by AI, show user -->
-                <p v-if="decal.designIdea" class="text-[8.5px] text-slate-400 dark:text-slate-500 italic px-2 border-l-2 border-slate-200 dark:border-slate-800 mb-2">
-                  设计导语: {{ decal.designIdea }}
-                </p>
-
-                <!-- Local Match SVG items -->
-                <div v-if="decal.localMatches && decal.localMatches.length" class="grid grid-cols-3 gap-2 pt-1">
-                  <div 
-                    v-for="item in decal.localMatches" 
-                    :key="item.id"
-                    @click="selectLocalLibraryItem(item)"
-                    class="bg-white dark:bg-slate-950 rounded-lg border border-slate-205 dark:border-slate-850 hover:border-indigo-500 p-2 flex flex-col items-center justify-center cursor-pointer transition-all hover:shadow-sm group select-none active:scale-95"
-                    title="点击添加该推荐素材到画布"
-                  >
-                    <div class="w-7 h-7 text-slate-650 dark:text-slate-300 group-hover:scale-105 transition-transform flex items-center justify-center" v-html="item.svgContent"></div>
-                    <span class="text-[8px] text-slate-400 mt-1 truncate w-full text-center scale-90">{{ item.name }}</span>
-                  </div>
-                </div>
-                <div v-else class="text-[8.5px] text-slate-400 italic">正在查询最匹配徽记系列，请稍候...</div>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="aiDesignResult.patterns && aiDesignResult.patterns.length" class="space-y-2">
-            <span class="text-[10px] font-bold text-slate-400 dark:text-slate-550 uppercase tracking-wide flex items-center gap-1">
-              <font-awesome-icon :icon="['fas', 'grip-lines']" class="text-slate-400 text-[10px]" />
-              <span>🧩 面料底纹策略 (Pattern Layer Plan)</span>
-            </span>
-            <p class="text-[8.5px] text-slate-400 dark:text-slate-500">AI 会判断是否需要底纹，并在现有 preset 与 AI 生成 SVG 底纹之间做选择。</p>
-
-            <div class="space-y-2">
-              <div
-                v-for="(pattern, idx) in aiDesignResult.patterns"
-                :key="`${pattern.patternId || pattern.brief}-${idx}`"
-                class="flex items-start justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/20 border border-slate-150 dark:border-slate-850"
-              >
-                <div class="flex items-start gap-2.5 min-w-0">
-                  <div class="w-7 h-7 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 font-bold rounded-lg flex items-center justify-center text-xs border border-emerald-100 dark:border-emerald-900/60 shrink-0">
-                    {{ idx + 1 }}
-                  </div>
-                  <div class="min-w-0">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-[10px] font-bold text-slate-800 dark:text-slate-200 truncate">{{ pattern.name || pattern.patternId || pattern.brief }}</span>
-                      <span class="text-[8px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-mono">
-                        {{ pattern.source === 'generated_svg' ? 'AI SVG' : 'Preset' }}
-                      </span>
-                    </div>
-                    <p class="text-[8.5px] text-slate-400 mt-0.5">{{ pattern.designIdea || pattern.brief }}</p>
-                    <p class="text-[8px] text-slate-400 mt-1 font-mono">
-                      目标: {{ pattern.targetMode === 'parts' && pattern.targetPartIds?.length ? pattern.targetPartIds.join(', ') : 'ALL' }}
-                      · Opacity {{ Math.round((pattern.opacity || 0) * 100) }}%
-                    </p>
-                  </div>
-                </div>
-                <div
-                  class="w-10 h-10 rounded-lg border border-slate-200 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-950"
-                  :style="{
-                    backgroundColor: currentBaseColor,
-                    backgroundImage: resolvePatternUrl(pattern) ? `url(${resolvePatternUrl(pattern)})` : 'none',
-                    backgroundRepeat: 'repeat',
-                    backgroundSize: `${Math.max(8, Math.round((pattern.scale || 1) * 18))}px`
-                  }"
-                ></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Section E: Main Deliver synthesis package -->
-          <div class="pt-2 border-t border-slate-150 dark:border-slate-800">
-            <button
-              @click="applyDesignToJersey"
-              type="button"
-              class="w-full py-3 px-4 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-extrabold cursor-pointer transition-all active:scale-97 shadow-md"
-            >
-              <font-awesome-icon :icon="['fas', 'check']" />
-              <span>【一键多维交付】：合成并应用全套要素与色彩</span>
-            </button>
-          </div>
         </div>
       </div>
     </div>
 
     <!-- Tab: conversational edits of the current AI design -->
-    <div v-else-if="activeSubTab === 'chat'" class="space-y-4 animate-fadeIn">
+    <div class="space-y-4 animate-fadeIn">
       <AiChatPanel
         :pieces="chatPieces"
         :product-type="requestProductType"
@@ -751,245 +53,22 @@
         :is-logged-in="userStore.isLoggedIn"
         :on-points-balance="syncPointsBalance"
         :on-error="handleAIRequestError"
+        :quick-actions="chatQuickActions"
+        :on-quick-action="openToolByKey"
       />
     </div>
 
-    <!-- Tab Pivot: AI Logo/Decal Generator -->
-    <div v-else-if="activeSubTab === 'logo-gen'" class="space-y-4 animate-fadeIn">
-      <!-- Tip Alert Area -->
-      <div class="p-3 bg-indigo-50/40 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-950/50 rounded-xl leading-relaxed">
-        <span class="text-xs font-black text-indigo-700 dark:text-indigo-400 flex items-center gap-1.5 mb-1">
-          <font-awesome-icon :icon="['fas', 'stamp']" class="text-indigo-500" />
-          <span>AI 独创印花徽章工坊 (Creative Emblem Studio)</span>
-        </span>
-        <p class="text-[9.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
-          基于高阶 Imagen 架构精绘专属图章，并配合<b>动态白底剥离通道</b>生成透明 PNG，可在 2D / 3D 衣服表面任意拖转、缩放。
-        </p>
-      </div>
-
-      <!-- Quick Concept Suggestion Pills -->
-      <div class="space-y-1.5">
-        <span class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide block">💡 快速载入创意印花元素推荐</span>
-        <div class="flex flex-wrap gap-1.5">
-          <button 
-            v-for="word in ['🦁 咆哮雄狮兽首', '🦅 雷霆展翅战鹰', '🐉 东方远古金龙', '⚡ 双交叉闪电箭头', '🔥 抽象机能火枫', '🧭 探险定位罗盘', '🛡️ 帝国荣耀铁卫盾']"
-            :key="word"
-            @click="aiLogoPrompt = word.split(' ').slice(1).join(' ')"
-            type="button"
-            class="px-2 py-1 text-[9px] font-semibold bg-slate-50 hover:bg-indigo-50 dark:bg-slate-905 dark:hover:bg-indigo-950 text-slate-600 dark:text-slate-350 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg border border-slate-200/60 dark:border-slate-800 transition-all cursor-pointer active:scale-95"
-          >
-            {{ word }}
+    <!-- 模特试穿 (sheet) -->
+    <Teleport to="body">
+    <div v-if="showModelSheet" class="fixed inset-0 z-[999] flex items-end sm:items-center justify-center bg-slate-900/40" @click.self="showModelSheet = false">
+      <div class="w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl bg-white dark:bg-slate-950 max-h-[85vh] overflow-y-auto p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-slate-800 dark:text-slate-100">模特试穿</h3>
+          <button type="button" @click="showModelSheet = false" class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+            <font-awesome-icon :icon="['fas', 'xmark']" />
           </button>
         </div>
-      </div>
-
-      <!-- Prompt Text Box -->
-      <div class="space-y-1.5">
-        <label class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest block">📝 详释您的印花徽章主题 (中文或英文)</label>
-        <div class="relative">
-          <textarea
-            v-model="aiLogoPrompt"
-            rows="2"
-            placeholder="描述您期待在衣服上涂敷的图案，例如: 'a fierce tactical grey wolf head with glowing eyes' (一只带着猛烈眼睛的雷霆野狼徽标) ..."
-            class="w-full p-3 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-all resize-none shadow-sm font-medium"
-          ></textarea>
-        </div>
-      </div>
-
-      <!-- Process and Option Checkboxes Card -->
-      <div class="p-3 bg-slate-50/65 dark:bg-slate-900/30 rounded-xl border border-slate-200 dark:border-slate-800/60 space-y-2.5">
-        <div class="flex items-center justify-between gap-3">
-          <div class="flex flex-col">
-            <span class="text-[11px] font-bold text-slate-700 dark:text-slate-300">输出格式</span>
-            <span class="text-[8px] text-slate-400 dark:text-slate-500">SVG 适合矢量印花；PNG 适合复杂图像</span>
-          </div>
-          <div class="flex p-0.5 rounded-lg bg-slate-200 dark:bg-slate-800 shrink-0">
-            <button
-              v-for="format in ['svg', 'png']"
-              :key="format"
-              type="button"
-              @click="logoOutputFormat = format"
-              class="px-2.5 py-1 rounded-md text-[9px] font-black uppercase transition-all"
-              :class="logoOutputFormat === format ? 'bg-white dark:bg-slate-950 text-indigo-600 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'"
-            >
-              {{ format }}
-            </button>
-          </div>
-        </div>
-
-        <div class="h-px bg-slate-150 dark:bg-slate-800/40"></div>
-
-        <!-- Option 1: Trim background transparent -->
-        <div v-if="logoOutputFormat === 'png'" class="flex items-center justify-between">
-          <div class="flex flex-col">
-            <span class="text-[11px] font-bold text-slate-700 dark:text-slate-300">纯白像素智能剥离</span>
-            <span class="text-[8px] text-slate-400 dark:text-slate-500">自动解析矩形边缘并切除白底，使印花深度融入面料肌理</span>
-          </div>
-          <label class="relative inline-flex items-center cursor-pointer select-none">
-            <input type="checkbox" v-model="logoTrimWhite" class="sr-only">
-            <div 
-              class="relative w-9 h-5 rounded-full transition-colors duration-200 outline-none"
-              :class="logoTrimWhite ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-750'"
-            >
-              <div 
-                class="absolute top-[2px] left-[2px] bg-white rounded-full h-4 w-4 transition-transform duration-200 shadow-sm"
-                :class="logoTrimWhite ? 'translate-x-[16px]' : 'translate-x-0'"
-              ></div>
-            </div>
-          </label>
-        </div>
-
-        <div v-if="logoOutputFormat === 'png'" class="h-px bg-slate-150 dark:bg-slate-800/40"></div>
-
-        <!-- Option 2: Inherit jersey colors -->
-        <div class="flex items-center justify-between">
-          <div class="flex flex-col">
-            <span class="text-[11px] font-bold text-slate-700 dark:text-slate-300">主题色自适应协同</span>
-            <span class="text-[8px] text-slate-400 dark:text-slate-500">自动使用衣服配底色（{{ currentBaseColor }}）与次彩色（{{ currentAccentColor }}）来构架徽标色彩</span>
-          </div>
-          <label class="relative inline-flex items-center cursor-pointer select-none">
-            <input type="checkbox" v-model="logoInheritColors" class="sr-only">
-            <div 
-              class="relative w-9 h-5 rounded-full transition-colors duration-200 outline-none"
-              :class="logoInheritColors ? 'bg-indigo-600' : 'bg-slate-200 dark:bg-slate-750'"
-            >
-              <div 
-                class="absolute top-[2px] left-[2px] bg-white rounded-full h-4 w-4 transition-transform duration-200 shadow-sm"
-                :class="logoInheritColors ? 'translate-x-[16px]' : 'translate-x-0'"
-              ></div>
-            </div>
-          </label>
-        </div>
-      </div>
-
-      <!-- Key Alert Reminder -->
-      <div v-if="!hasApiKey" class="p-2.5 bg-amber-50/60 dark:bg-amber-955/20 border border-amber-200 dark:border-amber-900/30 rounded-xl flex items-start gap-2">
-        <span class="text-xs mt-0.5">💡</span>
-        <div class="text-[9.5px] text-amber-850 dark:text-amber-400 leading-normal">
-          当前处于<b>本地智能推荐形态</b>。系统将在检测到创意后，为您瞬间提取本地专业矢量徽章并支持无限次投放。在 Settings 配置 Gemini API Key 可解锁无限真实 Imagen 创意徽章。
-        </div>
-      </div>
-
-      <!-- Generation Loading block -->
-      <div v-if="isGeneratingLogo" class="p-5 border border-indigo-200/40 dark:border-indigo-900/30 bg-indigo-50/10 dark:bg-indigo-950/10 rounded-xl flex flex-col items-center justify-center text-center space-y-2.5">
-        <font-awesome-icon :icon="['fas', 'circle-notch']" class="text-indigo-500 text-xl animate-spin" />
-        <div>
-          <span class="text-xs font-bold text-slate-700 dark:text-slate-300 block">AI 专属画师精心绘制中...</span>
-          <span class="text-[8.5px] text-slate-400 dark:text-slate-500 block mt-1">
-            正在调配像素比对... 剔除多余噪点，生成高透贴片
-          </span>
-        </div>
-      </div>
-
-      <!-- Action Button -->
-      <button
-        v-else
-        @click="triggerLogoGeneration"
-        type="button"
-        :disabled="!aiLogoPrompt.trim()"
-        class="w-full py-3 px-4 flex items-center justify-center gap-2 rounded-xl text-xs font-extrabold cursor-pointer transition-all shadow-md active:scale-95 duration-200"
-        :class="aiLogoPrompt.trim() ? 'bg-indigo-600 hover:bg-indigo-700 text-white animate-pulse shadow-indigo-600/10' : 'bg-slate-100 dark:bg-slate-800 text-slate-405 dark:text-slate-500 cursor-not-allowed border border-slate-200/80 dark:border-slate-800 shadow-none'"
-      >
-        <font-awesome-icon :icon="['fas', 'wand-magic-sparkles']" />
-        <span>立即绘制创意专属徽章/Logo · {{ aiPointCosts.logo }} 积分</span>
-      </button>
-
-      <!-- Results Display Panel -->
-      <div v-if="generatedLogoImage && !isGeneratingLogo" class="border border-slate-205 dark:border-slate-805 bg-white dark:bg-slate-950 rounded-2xl shadow-md overflow-hidden animate-fadeIn w-full">
-        <div class="p-2.5 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
-          <div class="flex items-center gap-1.5">
-            <font-awesome-icon :icon="['fas', 'stamp']" class="text-indigo-400 text-xs" />
-            <span class="text-[9.5px] font-black uppercase tracking-widest text-slate-200">AI EMBLEM CANVAS PREVIEW</span>
-          </div>
-          <span class="text-[8px] bg-emerald-955 border border-emerald-900 text-emerald-400 px-1.5 py-0.5 rounded font-mono font-bold">{{ generatedLogoFormat?.toUpperCase() || 'READY' }}</span>
-        </div>
-        
-        <div class="p-4 space-y-3 flex flex-col items-center">
-          <div class="relative w-36 h-36 border border-slate-150 dark:border-slate-850 rounded-xl bg-slate-100 dark:bg-slate-900 flex items-center justify-center p-2 shadow-inner group overflow-hidden animate-fadeIn">
-            <!-- Transparent Grid Backdrop simulation -->
-            <div class="absolute inset-0 opacity-15" style="background-image: radial-gradient(#94a3b8 1px, transparent 1px); background-size: 8px 8px;"></div>
-            <img :src="generatedLogoImage" class="w-full h-full object-contain drop-shadow-md relative z-10" />
-          </div>
-
-          <span class="text-[9px] text-slate-400 dark:text-slate-500 text-center">透明底印花贴图已构置完成。请选择放置在衣服的哪个区域：</span>
-
-          <!-- Smart Apply Hotspots Actions Grid -->
-          <div class="grid grid-cols-3 gap-1.5 w-full">
-            <button
-              @click="applyCustomLogoToPosition('center')"
-              type="button"
-              class="py-1.5 px-1 bg-indigo-600 hover:bg-indigo-505 text-white rounded-lg text-[9px] font-bold cursor-pointer transition-all text-center"
-            >
-              👑 胸口正中
-            </button>
-            <button
-              @click="applyCustomLogoToPosition('left')"
-              type="button"
-              class="py-1.5 px-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-705 dark:text-slate-300 rounded-lg text-[9px] font-bold cursor-pointer transition-all text-center"
-            >
-              🛡️ 左侧心口
-            </button>
-            <button
-              @click="applyCustomLogoToPosition('right')"
-              type="button"
-              class="py-1.5 px-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-705 dark:text-slate-300 rounded-lg text-[9px] font-bold cursor-pointer transition-all text-center"
-            >
-              ⚡ 右胸先锋
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Offline / No API key Local Search Selector Results -->
-      <div v-show="logoLocalMatches.length > 0 && !isGeneratingLogo" class="space-y-2 pt-2 border-t border-slate-150 dark:border-slate-800">
-        <div class="flex items-center justify-between">
-          <span class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide block">🎯 推荐竞技徽章与精美贴纸库</span>
-          <span class="text-[8px] bg-slate-100 dark:bg-slate-800/80 text-slate-500 px-1.5 py-0.5 rounded-md font-bold">100+ 专属矢量大库 </span>
-        </div>
-
-        <div class="grid grid-cols-3 gap-2">
-          <div 
-            v-for="item in logoLocalMatches"
-            :key="item.id"
-            class="p-2 border border-slate-200 dark:border-slate-855 bg-white dark:bg-slate-900 rounded-xl hover:shadow-md hover:border-indigo-400 dark:hover:border-indigo-505 transition-all text-center flex flex-col items-center justify-between relative group"
-          >
-            <!-- SVG Preview container -->
-            <div class="w-12 h-12 flex items-center justify-center p-1 bg-slate-50 dark:bg-slate-955 rounded-lg overflow-hidden border border-slate-150 dark:border-slate-800">
-              <div v-if="item.svgContent" v-html="item.svgContent" class="w-full h-full text-indigo-600 dark:text-indigo-400 flex items-center justify-center"></div>
-              <img v-else :src="item.svgUrl" class="w-full h-full object-contain" />
-            </div>
-
-            <!-- Meta info -->
-            <div class="mt-1.5 w-full">
-              <span class="text-[8.5px] font-black text-slate-705 dark:text-slate-350 block truncate">{{ item.name }}</span>
-            </div>
-
-            <!-- Smart deployment links -->
-            <div class="mt-2 w-full grid grid-cols-2 gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
-              <button
-                @click="applyLocalLogoItemToPosition(item, 'center')"
-                type="button"
-                class="py-1 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-950 text-indigo-605 dark:text-indigo-400 text-[8px] font-bold rounded cursor-pointer transition-all"
-                title="置于胸中"
-              >
-                胸中
-              </button>
-              <button
-                @click="applyLocalLogoItemToPosition(item, 'left')"
-                type="button"
-                class="py-1 bg-slate-55 hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-605 dark:text-slate-300 text-[8px] font-bold rounded cursor-pointer transition-all"
-                title="心口处"
-              >
-                左心
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Tab 2: AI Live Model Try-On -->
-    <div v-else-if="activeSubTab === 'model'" class="space-y-4 animate-fadeIn">
+        <div class="space-y-4 animate-fadeIn">
       <!-- Description Section -->
       <div class="p-3 bg-indigo-50/30 dark:bg-indigo-950/10 rounded-xl border border-indigo-105/40 dark:border-indigo-950/50">
         <span class="text-xs font-black text-indigo-700 dark:text-indigo-400 block mb-0.5">🧍 AI 智能上身试样间 (Wear & Try-On)</span>
@@ -1237,7 +316,11 @@
           </div>
         </div>
       </div>
+        </div>
+      </div>
     </div>
+    </Teleport>
+
   </div>
 </template>
 
@@ -1417,8 +500,17 @@ const handleAIRequestError = (error, fallbackMessage) => {
   toast.error(message || fallbackMessage);
 };
 
-// AI Sub-Tab selection
-const activeSubTab = ref('design'); // 'design' or 'model'
+// AI panel: the chat is the only main view; the secondary tool opens as a bottom sheet.
+const showMoreMenu = ref(false);
+const showModelSheet = ref(false);
+const openModelSheet = () => { showMoreMenu.value = false; showModelSheet.value = true; };
+const chatQuickActions = [
+  { key: 'model', icon: 'shirt', label: '模特试穿', desc: '用当前设计生成一张宣传照', cost: aiPointCosts.modelTryOn },
+];
+const openToolByKey = (key) => {
+  if (key === 'model') openModelSheet();
+};
+
 
 // Try-on features properties
 const modelPresets = [
@@ -2165,6 +1257,18 @@ const prepareChatDocument = (pieceId, document) => {
       next.fontSize = clamp(Math.round(txt.fontSize * (size / entry.renderedSize)), 1, 500);
     }
     return [next];
+  });
+
+  // AI-generated graphics/overlays (side panels, halftones, reference
+  // artwork images...) carry their own id as the fabric object id directly
+  // (no registry indirection needed, unlike texts/decals). If the customer
+  // deleted one on the canvas (e.g. via the new Delete-key shortcut), drop it
+  // here too so the next chat turn does not silently recreate it.
+  doc.layers.overlays = (doc.layers.overlays || []).flatMap((overlay) => {
+    const object = objectOf(overlay.id);
+    if (object) return [overlay];
+    dirty = true;
+    return [];
   });
 
   doc.layers.decals = doc.layers.decals.flatMap((decal) => {

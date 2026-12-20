@@ -15,7 +15,7 @@ export default defineConfig({
     proxy: {
       // 配置代理
       '/api': {
-        target: 'http://localhost:3000',
+        target: 'http://localhost:4000',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, '/api')
       }

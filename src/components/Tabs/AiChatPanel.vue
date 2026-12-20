@@ -12,46 +12,98 @@
       <button type="button" :disabled="isSending" @click="startNew" class="text-slate-400 hover:text-slate-600 cursor-pointer disabled:opacity-50">开始新对话</button>
     </div>
 
-    <!-- Piece selector (suit) -->
-    <div v-if="pieces.length > 1" class="flex items-center gap-1.5">
-      <span class="text-[10px] font-bold text-slate-400 dark:text-slate-500">默认修改</span>
-      <button
-        v-for="piece in pieces"
-        :key="piece.id"
-        type="button"
-        @click="activePiece = piece.id"
-        :class="activePiece === piece.id
-          ? 'bg-indigo-600 text-white border-indigo-600'
-          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'"
-        class="text-[10px] font-bold px-2 py-0.5 rounded-md border transition cursor-pointer"
-      >
-        {{ piece.label }}
-        <span v-if="!documents?.[piece.id]" class="opacity-60">（未设计）</span>
-      </button>
-      <span class="text-[9px] text-slate-400 ml-auto">说"裤子…""整套…"会自动识别</span>
-    </div>
 
     <!-- Messages -->
     <div
       ref="scrollBox"
-      class="h-96 overflow-y-auto rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/30 p-3 space-y-2.5"
+      class="h-[min(30rem,50vh)] overflow-y-auto rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/30 p-3 space-y-2.5"
     >
       <div v-if="!messages.length" class="space-y-2.5">
         <p class="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
           直接说你想要什么：按描述设计、上传图片按图设计、先出几张参考图挑一张、或者在现有设计上只改一处。<br />
           局部修改 {{ costs.edit }} 积分（新 logo 图片另加 {{ costs.image }}）；新设计 / 按图设计 / 参考图按原功能计费；撤销、回到旧版本、提问不扣分。
         </p>
+        <div v-if="!designedAny" class="space-y-1.5">
+          <button
+            type="button"
+            :disabled="isSending"
+            @click="focusComposer"
+            class="w-full flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-indigo-400 transition text-left cursor-pointer disabled:opacity-50"
+          >
+            <span class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <font-awesome-icon :icon="['fas', 'pen']" />
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-xs font-semibold text-slate-700 dark:text-slate-200">按描述设计</span>
+              <span class="block text-[11px] text-slate-400">配色、风格、参考球队都可以</span>
+            </span>
+            <span class="text-[11px] text-slate-400 shrink-0">{{ costs.design }} 积分</span>
+          </button>
+          <button
+            type="button"
+            :disabled="isSending"
+            @click="fileInput?.click()"
+            class="w-full flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-indigo-400 transition text-left cursor-pointer disabled:opacity-50"
+          >
+            <span class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <font-awesome-icon :icon="['fas', 'image']" />
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-xs font-semibold text-slate-700 dark:text-slate-200">按图还原</span>
+              <span class="block text-[11px] text-slate-400">商品图或穿着照片，还原成可编辑设计</span>
+            </span>
+            <span class="text-[11px] text-slate-400 shrink-0">{{ costs.design }} 积分</span>
+          </button>
+          <button
+            type="button"
+            :disabled="isSending"
+            @click="startConceptFlow"
+            class="w-full flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-indigo-400 transition text-left cursor-pointer disabled:opacity-50"
+          >
+            <span class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <font-awesome-icon :icon="['fas', 'table-cells']" />
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-xs font-semibold text-slate-700 dark:text-slate-200">先出几张参考图</span>
+              <span class="block text-[11px] text-slate-400">挑中一张再还原</span>
+            </span>
+            <span class="text-[11px] text-slate-400 shrink-0">{{ costs.design }} 积分/张</span>
+          </button>
+        </div>
+
         <div class="flex flex-wrap gap-1.5">
           <button
             v-for="example in examples"
             :key="example"
             type="button"
             :disabled="isSending"
-            @click="send(example)"
+            @click="fillExample(example)"
             class="text-[10px] px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-indigo-400 hover:text-indigo-600 transition cursor-pointer disabled:opacity-50"
           >
             {{ example }}
           </button>
+        </div>
+
+        <div v-if="props.quickActions.length" class="pt-1 space-y-1.5">
+          <span class="text-xs font-bold text-slate-400 dark:text-slate-500 block">其他工具</span>
+          <div class="grid grid-cols-1 gap-1.5">
+            <button
+              v-for="action in props.quickActions"
+              :key="action.key"
+              type="button"
+              @click="props.onQuickAction(action.key)"
+              class="flex items-center gap-2.5 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-indigo-400 transition text-left cursor-pointer"
+            >
+              <span class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <font-awesome-icon :icon="['fas', action.icon]" />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-xs font-semibold text-slate-700 dark:text-slate-200">{{ action.label }}</span>
+                <span class="block text-[11px] text-slate-400">{{ action.desc }}</span>
+              </span>
+              <span class="text-[11px] text-slate-400 shrink-0">{{ action.cost }} 积分</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -159,53 +211,66 @@
       </div>
     </div>
 
-    <!-- Attached reference image -->
-    <div v-if="attachedImage" class="flex items-center gap-2 text-[10px] text-slate-500">
-      <img :src="attachedImage" class="h-10 rounded border border-slate-200 dark:border-slate-700" alt="待发送的参考图" />
-      <span>发送后按这张图设计（{{ costs.design }} 积分起）</span>
-      <button type="button" @click="attachedImage = ''" class="text-red-500 hover:text-red-600 cursor-pointer">移除</button>
-    </div>
+    <!-- Composer: pinned to the bottom of the page scroll, independent of the thread's own scroll -->
+    <div class="sticky bottom-0 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 pt-2 pb-1 space-y-2 z-10">
+      <!-- Attached reference image -->
+      <div v-if="attachedImage" class="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
+        <div class="relative shrink-0">
+          <img :src="attachedImage" class="h-12 w-12 object-cover rounded-lg border border-slate-200 dark:border-slate-700" alt="待发送的参考图" />
+          <button
+            type="button"
+            @click="attachedImage = ''"
+            title="移除这张图"
+            class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-700 text-white flex items-center justify-center text-[10px] leading-none shadow hover:bg-red-500 cursor-pointer transition"
+          >
+            <font-awesome-icon :icon="['fas', 'xmark']" />
+          </button>
+        </div>
+        <span class="min-w-0">发送后按这张图设计（{{ costs.design }} 积分起）</span>
+      </div>
 
-    <!-- Input -->
-    <div class="relative">
-      <textarea
-        v-model="input"
-        rows="2"
-        :disabled="isSending"
-        @keydown.enter="onEnter"
-        placeholder="说你想要什么，例如：设计一款像篮网的球服 / 给我几张参考图 / 上衣加兔子 logo / 删掉胸口的号码（Enter 发送，Shift+Enter 换行）"
-        class="w-full p-3 pr-24 border border-slate-250 dark:border-slate-800/80 bg-white dark:bg-slate-950 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-all resize-none shadow-sm leading-relaxed disabled:opacity-60"
-      ></textarea>
-      <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="onPickImage" />
-      <button
-        type="button"
-        :disabled="isSending"
-        @click="fileInput?.click()"
-        title="上传参考图，按图设计"
-        class="absolute right-16 bottom-2.5 text-[11px] px-2 py-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer disabled:opacity-40"
-      >
-        <font-awesome-icon :icon="['fas', 'image']" />
-      </button>
-      <button
-        type="button"
-        :disabled="isSending || (!input.trim() && !attachedImage)"
-        @click="send(input)"
-        class="absolute right-2 bottom-2.5 text-[10px] font-bold px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-      >
-        发送
-      </button>
-    </div>
-    <div class="flex items-center justify-between">
-      <span class="text-[9px] text-slate-400">对话和每一版设计都会保存，刷新页面后可以继续。</span>
-      <button
-        v-if="conversationId"
-        type="button"
-        :disabled="isSending"
-        @click="startNew"
-        class="text-[9px] text-slate-400 hover:text-red-500 cursor-pointer disabled:opacity-50"
-      >
-        开始新对话
-      </button>
+      <!-- Input -->
+      <div class="relative">
+        <textarea
+          v-model="input"
+          ref="textareaInput"
+          rows="6"
+          :disabled="isSending"
+          @keydown.enter="onEnter"
+          placeholder="说你想要什么，例如：设计一款像篮网的球服 / 给我几张参考图 / 上衣加兔子 logo / 删掉胸口的号码（Enter 发送，Shift+Enter 换行）"
+          class="w-full p-3 pr-24 border border-slate-250 dark:border-slate-800/80 bg-white dark:bg-slate-950 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-all resize-none shadow-sm leading-relaxed disabled:opacity-60"
+        ></textarea>
+        <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="onPickImage" />
+        <button
+          type="button"
+          :disabled="isSending"
+          @click="fileInput?.click()"
+          title="上传参考图，按图设计"
+          class="absolute right-16 bottom-2.5 text-[11px] px-2 py-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer disabled:opacity-40"
+        >
+          <font-awesome-icon :icon="['fas', 'image']" />
+        </button>
+        <button
+          type="button"
+          :disabled="isSending || (!input.trim() && !attachedImage)"
+          @click="send(input)"
+          class="absolute right-2 bottom-2.5 text-[10px] font-bold px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          发送
+        </button>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-[9px] text-slate-400">对话和每一版设计都会保存，刷新页面后可以继续。</span>
+        <button
+          v-if="conversationId"
+          type="button"
+          :disabled="isSending"
+          @click="startNew"
+          class="text-[9px] text-slate-400 hover:text-red-500 cursor-pointer disabled:opacity-50"
+        >
+          开始新对话
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -240,6 +305,10 @@ const props = defineProps({
   isLoggedIn: { type: Boolean, default: true },
   onPointsBalance: { type: Function, default: () => {} },
   onError: { type: Function, default: () => {} },
+  /** [{ key, icon, label, desc, cost }] extra one-off tools (logo art, model photo) shown in the empty state. */
+  quickActions: { type: Array, default: () => [] },
+  /** (key) => void: called when the customer taps a quick action. */
+  onQuickAction: { type: Function, default: () => {} },
 });
 
 const costs = { edit: 2, image: 8, design: 8 };
@@ -253,6 +322,17 @@ const isSending = ref(false);
 const activePiece = ref(props.pieces[0]?.id || 'jersey');
 const scrollBox = ref(null);
 const fileInput = ref(null);
+const textareaInput = ref(null);
+const focusComposer = () => { nextTick(() => textareaInput.value?.focus()); };
+const startConceptFlow = () => {
+  input.value = '先给我几张参考图，我再挑一张还原';
+  nextTick(() => textareaInput.value?.focus());
+};
+/** Suggestion chips just fill the composer; the user still has to click 发送 themselves. */
+const fillExample = (example) => {
+  input.value = example;
+  nextTick(() => textareaInput.value?.focus());
+};
 const attachedImage = ref('');
 const conversationId = ref(null);
 const currentVersion = ref(0);
@@ -261,8 +341,8 @@ let seq = 0;
 
 const designedAny = computed(() => props.pieces.some((piece) => props.documents?.[piece.id]));
 const examples = computed(() => (designedAny.value
-  ? ['上衣加一个可爱的小兔子 logo', '删掉胸口的队名', '裤子换个图标', '斜带换成银色', '这个配色合适吗？']
-  : ['设计一款类似 NBA 篮网的球服', '给我几张炫酷的参考图', '黑红配色，速度感强的队服']));
+  ? ['上衣胸口加一个可爱的小狗 logo', '删掉胸口的队名', '裤子两侧换成白色竖条纹', '斜带换成银色', '把号码颜色改成亮黄色，更醒目一点', '领口和袖口改成白色滚边', '这个配色合适吗？']
+  : ['设计一款类似 NBA 篮网队的黑白配色球衣', '黑红配色，速度感强的队服', '深蓝色底，肩部红色星条，两侧金色细闪电', '给我几张炫酷的参考图，挑一张还原', '上传一张商品图，按图还原设计']));
 const lastAssistant = computed(() => [...messages.value].reverse().find((msg) => msg.role === 'assistant'));
 /** A version older than the current one exists, so "撤销" has a target. */
 const hasParent = computed(() => currentVersion.value > 1);

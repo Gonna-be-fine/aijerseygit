@@ -29,7 +29,8 @@ const getRendererPixelRatio = () =>
 
 const getEventPoint = (event) => event.touches?.[0] || event.changedTouches?.[0] || event;
 
-const ENABLE_NORMAL_DEV_TOOL = import.meta.env.DEV && import.meta.env.VITE_ENABLE_NORMAL_TOOL !== 'false';
+// Normal-map tuning overlay, dev-only; kept behind an explicit opt-in flag (VITE_ENABLE_NORMAL_TOOL=true) instead of auto-showing in dev mode.
+const ENABLE_NORMAL_DEV_TOOL = import.meta.env.VITE_ENABLE_NORMAL_TOOL === 'true';
 const DEFAULT_NORMAL_OPTIONS = {
   url: '/texture/normal/2.png',
   scale: 1.2,
