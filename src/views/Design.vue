@@ -567,7 +567,7 @@
             />
             <PanelTab
               v-if="currentTab === 'panel'"
-              :jerseyParts="currentRenderData.colors"
+              :jerseyParts="availablePanelRegions"
               :modelType="modelType"
               :world="worldInstance || {}"
               :isActive="currentTab === 'panel'"
@@ -645,6 +645,7 @@ import PurchaseGuideModal from '../components/PurchaseGuideModal.vue';
 import { World } from '../world/world';
 import { StyleManager, fontOptions } from '../utils/StyleManager';
 import { makeWhiteBackgroundTransparent, isRasterImageSource } from '../utils/removeBackground';
+import { GarmentRegionList } from '../configs';
 import _ from 'lodash';
 import JSZip from "jszip";
 import { saveAs } from "file-saver";
@@ -675,6 +676,14 @@ const modelType = ref('jersey'); // 默认选中上衣
 const enabledTypes = ref(['jersey', 'suit']); // 示例：只启用上衣和套装
 // 状态定义
 const route = useRoute();
+
+// Panel selection must use physical SVG template regions, not the COLOUR_* palette entries.
+const availablePanelRegions = computed(() => {
+  const isPant = modelType.value === 'pant';
+  return GarmentRegionList.filter((region) => isPant
+    ? ['LEFT_PANT', 'RIGHT_PANT'].includes(region.id)
+    : !['LEFT_PANT', 'RIGHT_PANT'].includes(region.id));
+});
 const router = useRouter();
 const glCanvas = ref(null);
 const currentTab = ref('text');
