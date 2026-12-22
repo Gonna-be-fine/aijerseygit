@@ -246,8 +246,7 @@
           {{ logo.name }}
         </div>
 
-        <!-- clipped indicator badge -->
-      </div>
+          </div>
     </div>
 
     <!-- Logo 尺寸设置 -->
@@ -324,7 +323,7 @@
         控制选中图案在衣服各裁片及其他图层之间的前后层叠次序：
       </p>
 
-      <div class="grid grid-cols-4 gap-1.5">
+      <div class="grid grid-cols-3 gap-1.5">
         <button
           type="button"
           @click="onLayerAction('bringToFront')"
