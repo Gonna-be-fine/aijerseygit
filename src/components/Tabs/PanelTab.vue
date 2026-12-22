@@ -1,6 +1,24 @@
 <template>
   <div class="space-y-4">
     <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 space-y-3">
+      <div>
+        <p class="text-xs font-bold text-slate-700 dark:text-slate-200">选择版片</p>
+        <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1 mb-2">点击版片选择目标区域，选中后可上传图案。</p>
+        <div v-if="jerseyParts.length" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <button v-for="panel in jerseyParts" :key="panel.id" type="button"
+            @click="selectPanel(panel)"
+            @mouseenter="emit('highlightPanel', { panelId: panel.id, kind: 'hover' })"
+            @mouseleave="emit('clearPanelHighlight', { kind: 'hover' })"
+            class="min-w-0 rounded-lg border px-2.5 py-2.5 text-left transition-colors"
+            :class="newPanelId === panel.id ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300' : 'border-slate-200 dark:border-slate-700 hover:border-indigo-300 text-slate-700 dark:text-slate-200'">
+            <span class="block text-xs font-semibold truncate">{{ panel.name }}</span>
+            <span class="block mt-1 text-[9px] opacity-60 truncate">{{ panel.id }}</span>
+            <span v-if="newPanelId === panel.id" class="block mt-1 text-[10px] font-semibold">已选择</span>
+          </button>
+        </div>
+        <p v-else class="text-[10px] text-amber-600 dark:text-amber-400">当前模板没有可用版片区域。</p>
+      </div>
+      <div class="border-t border-slate-100 dark:border-slate-800 pt-3">
       <div><p class="text-xs font-bold text-slate-700 dark:text-slate-200">添加版片图案</p><p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">上传图片并指定现有模板裁片，自动创建裁切图层；不会改变球衣原始版型。</p></div>
       <select v-model="newPanelId" class="w-full px-2 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200">
         <option value="" disabled>请选择目标裁片</option><option v-for="panel in jerseyParts" :key="panel.id" :value="panel.id">{{ panel.name }}（{{ panel.id }}）</option>
@@ -101,6 +119,10 @@ const isAdding = ref(false);
 let boundCanvas = null;
 const getEditor = () => props.world?.getSvgEditorByType?.(props.modelType) || null;
 const regionName = (id) => props.jerseyParts.find((item) => item.id === id)?.name || id || '未指定';
+const selectPanel = (panel) => {
+  newPanelId.value = panel.id;
+  emit('highlightPanel', { panelId: panel.id, kind: 'active' });
+};
 watch(() => props.jerseyParts, (parts) => { if (!parts.some((item) => item.id === newPanelId.value)) newPanelId.value = parts[0]?.id || ''; }, { immediate: true });
 
 const scanLayers = () => {
