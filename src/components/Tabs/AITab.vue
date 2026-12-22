@@ -1113,22 +1113,13 @@ const applyPieceDocument = async (pieceType, pieceDocument, keepOnTopRegionIds =
     pantData.texts.forEach((txt) => pantEditor.removeObjectById(txt.id));
     pantData.texts = [];
     (pantData.logos || []).filter((logo) => logo.type !== 'panel-image').forEach((logo) => pantEditor.removeObjectById(logo.id));
-    pantData.logos = (pantData.logos || []).filter((logo) => logo.type === 'panel-image');
+    pantData.logos = (pantData.logos || []).filter((logo) => logo.type !== 'panel-image');
     aiLayerRegistry[pieceType] = { texts: {}, decals: {} };
   }
 
   // 3. V2 overlays (the renderer removes the previous AI overlays itself).
   pantData.logos = pantData.logos.filter((logo) => logo.type !== 'panel-image');
   const createdOverlays = await applyDesignDocumentOverlays(pieceDocument, pantEditor, { keepOnTopRegionIds });
-  createdOverlays
-    .filter((object) => object.type === 'image')
-    .forEach((image) => {
-      pantData.logos.unshift({
-        id: image.id,
-        url: image.sourceUrl,
-        type: 'panel-image',
-        clippedPanelId: image.clippedPanelId,
-      });
     });
   pantData.panelOverlays = (pieceDocument.layers.overlays || []).filter((overlay) => overlay.type === 'shape');
 
@@ -1401,12 +1392,6 @@ const triggerAgentPanelDesign = async () => {
       try {
         currentLoadingStep.value = `正在应用 ${item.targetRegion} 图案...`;
         const image = await editor.addPanelImage(item.assetUrl, item.targetRegion);
-        props.currentRenderData.logos.unshift({
-          id: image.id,
-          url: item.assetUrl,
-          type: 'panel-image',
-          clippedPanelId: item.targetRegion,
-        });
         appliedCount += 1;
       } catch (error) {
         console.error('[AI Panel Design] failed to apply generated image:', item.targetRegion, error);
@@ -1467,12 +1452,6 @@ const triggerPanelImageGeneration = async () => {
 
     currentLoadingStep.value = '正在将图案裁剪到原始球衣板片...';
     const image = await editor.addPanelImage(assetUrl, resolvedTargetRegion);
-    props.currentRenderData.logos.unshift({
-      id: image.id,
-      url: assetUrl,
-      type: 'panel-image',
-      clippedPanelId: resolvedTargetRegion,
-    });
     editor.canvas.requestRenderAll();
     editor.markTextureNeedsUpdate();
     emit('save-history', '应用 AI 板片图案');
@@ -2130,15 +2109,6 @@ const applyDesignToJersey = async () => {
     const createdOverlays = await applyDesignDocumentOverlays(result.designDocumentV2, editor, {
       keepOnTopRegionIds: keepOnTop[primaryPiece] || [],
     });
-    createdOverlays
-      .filter((object) => object.type === 'image')
-      .forEach((image) => {
-        targetData.logos.unshift({
-          id: image.id,
-          url: image.sourceUrl,
-          type: 'panel-image',
-          clippedPanelId: image.clippedPanelId,
-        });
       });
     targetData.panelOverlays = result.designDocumentV2.layers.overlays
       .filter((overlay) => overlay.type === 'shape');
@@ -2160,12 +2130,6 @@ const applyDesignToJersey = async () => {
           rotation: panelImage.rotation,
           opacity: panelImage.opacity,
           zIndex: panelImage.zIndex,
-        });
-        targetData.logos.unshift({
-          id: image.id,
-          url: panelImage.assetUrl,
-          type: 'panel-image',
-          clippedPanelId: panelImage.regionId,
         });
       } catch (error) {
         console.warn('[AI Design] Failed to apply panel artwork:', panelImage.regionId, error);
