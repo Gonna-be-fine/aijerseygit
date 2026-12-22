@@ -572,6 +572,8 @@
               :world="worldInstance || {}"
               :isActive="currentTab === 'panel'"
               @selectElement="selectElement"
+              @setLogoClip="handleSetLogoClip"
+              @fitLogoToPanel="handleFitLogoToPanel"
               @setLogoSize="handleLogoSizeChange"
               @saveHistory="saveHistoryState"
               @deleteAiOverlay="handleDeleteAiOverlay"
