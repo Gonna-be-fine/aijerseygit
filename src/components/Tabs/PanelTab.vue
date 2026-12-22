@@ -25,6 +25,7 @@
       </select>
       <input ref="uploadInput" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" @change="handleUpload" />
       <button type="button" @click="uploadInput?.click()" :disabled="!newPanelId || isAdding || !jerseyParts.length" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed">{{ isAdding ? '正在添加…' : '上传图片并添加到版片' }}</button>
+      </div>
     </div>
     <div class="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
       <div>
