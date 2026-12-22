@@ -318,83 +318,6 @@
       </label>
     </div>
 
-    <!-- Clip logo to a jersey panel -->
-    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 shadow-sm space-y-3">
-      <div class="flex items-center justify-between">
-        <label class="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-          <font-awesome-icon :icon="['fas', 'crop']" class="text-indigo-500" />
-          <span>裁片剪贴蒙版 (Clip to Panel)</span>
-        </label>
-        <span v-if="activeLogo" class="text-[10px] text-indigo-600 dark:text-indigo-400 font-mono bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800">
-          已选：{{ activeLogo.id }}
-        </span>
-        <span v-else class="text-[10px] text-slate-400 dark:text-slate-500">请先选择图案</span>
-      </div>
-
-      <p class="text-[11px] text-slate-500 dark:text-slate-400">将所选图案裁切至衣服指定裁片内部，裁切后仍可自由拖动平移与缩放。</p>
-
-      <div class="space-y-1.5">
-        <span class="text-[11px] font-medium text-slate-600 dark:text-slate-400">选择剪贴的目标板片：</span>
-        <div class="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            @click="onSelectPanel('')"
-            :disabled="!activeLogo"
-            :class="[
-              'px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all text-left flex items-center justify-between border cursor-pointer',
-              !currentClippedPanelId
-                ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-400 dark:border-indigo-600 text-indigo-600 dark:text-indigo-400 shadow-xs ring-1 ring-indigo-500/30'
-                : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300',
-              !activeLogo ? 'opacity-40 cursor-not-allowed' : ''
-            ]"
-          >
-            <span class="truncate">自由浮动 (无裁剪)</span>
-            <span v-if="!currentClippedPanelId" class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
-          </button>
-
-          <button
-            v-for="panel in jerseyParts"
-            :key="panel.id"
-            type="button"
-            @click="onSelectPanel(panel.id)"
-            :disabled="!activeLogo"
-            :class="[
-              'px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all text-left flex items-center justify-between border cursor-pointer',
-              currentClippedPanelId === panel.id
-                ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-400 dark:border-indigo-600 text-indigo-600 dark:text-indigo-400 shadow-xs ring-1 ring-indigo-500/30'
-                : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300',
-              !activeLogo ? 'opacity-40 cursor-not-allowed' : ''
-            ]"
-            :title="`${panel.name} (${panel.id})`"
-          >
-            <span class="truncate">{{ panel.name }}</span>
-            <span v-if="currentClippedPanelId === panel.id" class="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0"></span>
-            <span v-else class="text-[9px] font-mono opacity-50 shrink-0">{{ panel.id.replace('COLOUR_', '') }}</span>
-          </button>
-        </div>
-      </div>
-
-      <div v-if="activeLogo" class="pt-2 flex items-center gap-2 border-t border-slate-100 dark:border-slate-800">
-        <button
-          type="button"
-          @click="onFitToPanel"
-          :disabled="!currentClippedPanelId"
-          class="flex-1 py-1.5 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-        >
-          <font-awesome-icon :icon="['fas', 'expand']" class="text-[10px]" />
-          <span>一键对齐并铺满板片</span>
-        </button>
-        <button
-          type="button"
-          @click="onSelectPanel('')"
-          :disabled="!currentClippedPanelId"
-          class="py-1.5 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-        >
-          <span>解除裁切</span>
-        </button>
-      </div>
-    </div>
-
     <!-- 图层层级管理面板 -->
     <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 shadow-sm space-y-2.5">
       <div class="flex items-center justify-between">
@@ -485,19 +408,11 @@ import { isSvgSource, isRasterImageSource } from '../../utils/removeBackground';
 
 const props = defineProps({
   logos: Array,
-  jerseyParts: {
-    type: Array,
-    default: () => [],
-  },
   defaultLogoVisible: {
     type: Boolean,
     default: true,
   },
   modelType: {
-    type: String,
-    default: '',
-  },
-  sportType: {
     type: String,
     default: '',
   },
@@ -517,8 +432,6 @@ const emit = defineEmits([
   'changeLogoColor',
   'toggleLogoBackgroundRemoval',
   'toggleDefaultLogoVisibility',
-  'setLogoClip',
-  'fitLogoToPanel',
   'layerAction',
   'setLogoSize',
 ]);
@@ -531,7 +444,6 @@ const activeLogo = computed(() => {
   if (!props.logos?.length) return null;
   return props.logos.find((logo) => logo.id === editingElement.value?.id) || props.logos[0];
 });
-const currentClippedPanelId = computed(() => activeLogo.value?.clippedPanelId || '');
 
 // ---- Logo size settings ----
 const logoWidth = ref(0);
@@ -672,26 +584,6 @@ const removeLogo = (index) => {
 
 const selectElement = (id) => {
   emit('selectElement', id);
-};
-
-const onSelectPanel = (panelId) => {
-  if (!activeLogo.value) return;
-  let targetPanelId = panelId;
-  if (targetPanelId === 'COLOUR_BASE' && props.sportType === 'football') {
-    targetPanelId = 'Base';
-  }
-  emit('setLogoClip', {
-    logoId: activeLogo.value.id,
-    panelId: targetPanelId,
-  });
-};
-
-const onFitToPanel = () => {
-  if (!activeLogo.value) return;
-  emit('fitLogoToPanel', {
-    logoId: activeLogo.value.id,
-    panelId: currentClippedPanelId.value,
-  });
 };
 
 const onLayerAction = (action) => {
