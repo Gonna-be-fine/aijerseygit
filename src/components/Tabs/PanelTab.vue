@@ -190,21 +190,54 @@ const moveLayer = (layer, direction) => {
   const canvas = editor?.canvas;
   const object = canvas?.getObjectById?.(layer.id);
   if (!canvas || !object || typeof canvas.moveObjectTo !== 'function') return;
+
+  // 只在版片图层之间调整顺序，不触碰对象的几何属性。
   const objects = canvas.getObjects();
   const overlayObjects = objects.filter((item) => item.designLayerType === 'panel-overlay');
   const currentIndex = overlayObjects.indexOf(object);
   if (currentIndex < 0 || overlayObjects.length < 2) return;
+
   let targetIndex = currentIndex;
-  if (direction === 'up' && currentIndex < overlayObjects.length - 1) targetIndex = currentIndex + 1;
-  else if (direction === 'down' && currentIndex > 0) targetIndex = currentIndex - 1;
-  else if (direction === 'top') targetIndex = overlayObjects.length - 1;
-  else if (direction === 'bottom') targetIndex = 0;
-  else return;
+  switch (direction) {
+    case 'up':
+      targetIndex = Math.min(currentIndex + 1, overlayObjects.length - 1);
+      break;
+    case 'down':
+      targetIndex = Math.max(currentIndex - 1, 0);
+      break;
+    case 'top':
+      targetIndex = overlayObjects.length - 1;
+      break;
+    case 'bottom':
+      targetIndex = 0;
+      break;
+    default:
+      return;
+  }
   if (targetIndex === currentIndex) return;
+
+  // Fabric 的层级变更只应影响 stacking order；保存并恢复变换参数，
+  // 防止编辑器封装或渲染同步过程意外改动图案的位置/大小/角度。
+  const transform = {
+    left: object.left,
+    top: object.top,
+    scaleX: object.scaleX,
+    scaleY: object.scaleY,
+    angle: object.angle,
+    originX: object.originX,
+    originY: object.originY,
+    flipX: object.flipX,
+    flipY: object.flipY,
+    skewX: object.skewX,
+    skewY: object.skewY,
+  };
+
   const targetObject = overlayObjects[targetIndex];
   const targetCanvasIndex = objects.indexOf(targetObject);
-  const insertIndex = targetIndex > currentIndex ? targetCanvasIndex : targetCanvasIndex;
-  canvas.moveObjectTo(object, insertIndex);
+  canvas.moveObjectTo(object, targetCanvasIndex);
+  object.set?.(transform);
+  object.setCoords?.();
+
   canvas.requestRenderAll?.();
   editor.markTextureNeedsUpdate?.();
   emit('saveHistory', '调整版片图层层级：' + layer.label);
