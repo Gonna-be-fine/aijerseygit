@@ -465,74 +465,6 @@
       </div>
     </div>
 
-    <!-- AI 生成图层管理：side-panel / halftone / 插画贴图等，来自AI对话生成，跟手传Logo分开展示 -->
-    <div class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 shadow-sm space-y-2.5">
-      <div class="flex items-center justify-between">
-        <label class="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-          <font-awesome-icon :icon="['fas', 'wand-magic-sparkles']" class="text-indigo-500" />
-          <span>AI 生成图层</span>
-        </label>
-        <span v-if="aiOverlayLayers.length" class="text-[10px] text-slate-400 dark:text-slate-500">{{ aiOverlayLayers.length }} 层</span>
-      </div>
-      <p class="text-[11px] text-slate-500 dark:text-slate-400">AI对话还原/设计时生成的侧边色块、纹理、插画贴图等，可在这里单独查看、调整尺寸或删除。</p>
-
-      <div
-        v-if="!aiOverlayLayers.length"
-        class="flex flex-col items-center justify-center p-6 bg-slate-50 dark:bg-slate-900/30 rounded-xl border border-dashed border-slate-250 dark:border-slate-800 text-center"
-      >
-        <p class="text-slate-500 dark:text-slate-400 text-[11px]">AI 还没有在这件衣服上加任何图案图层</p>
-      </div>
-
-      <div v-else class="space-y-2">
-        <div
-          v-for="layer in aiOverlayLayers"
-          :key="layer.id"
-          class="border rounded-lg px-3 py-2.5 transition-all cursor-pointer"
-          :class="editingElement.id === layer.id
-            ? 'border-indigo-500 shadow-md shadow-indigo-500/5 bg-slate-50/50 dark:bg-slate-900/90'
-            : 'border-slate-200 dark:border-slate-800/80 hover:border-slate-300 dark:hover:border-slate-755 hover:bg-slate-50 dark:hover:bg-slate-900/70'"
-          @click="onSelectAiLayer(layer)"
-          @mouseenter="onHoverAiLayer(layer)"
-          @mouseleave="onLeaveAiLayerHover"
-        >
-          <div class="flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <p class="text-slate-700 dark:text-slate-200 font-bold text-xs truncate">{{ layer.label }}</p>
-              <p class="text-[10px] text-slate-455 dark:text-slate-450 font-medium">区域: {{ layer.regionName }}</p>
-            </div>
-            <button
-              type="button"
-              @click.stop="onDeleteAiLayer(layer)"
-              class="w-7 h-7 rounded-md text-slate-400 dark:text-slate-500 hover:text-red-500 hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center justify-center transition-all shrink-0 cursor-pointer"
-              title="删除图层"
-            >
-              <font-awesome-icon :icon="['fas', 'trash-alt']" class="text-[11px]" />
-            </button>
-          </div>
-          <div
-            v-if="editingElement.id === layer.id"
-            class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2"
-            @click.stop
-          >
-            <label class="text-[10px] text-slate-500 dark:text-slate-400">宽</label>
-            <input
-              type="number"
-              :value="layer.width"
-              @change="onResizeAiLayer(layer, { width: $event.target.valueAsNumber })"
-              class="w-16 px-1.5 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
-            />
-            <label class="text-[10px] text-slate-500 dark:text-slate-400">高</label>
-            <input
-              type="number"
-              :value="layer.height"
-              @change="onResizeAiLayer(layer, { height: $event.target.valueAsNumber })"
-              class="w-16 px-1.5 py-1 text-[11px] rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
-            />
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- 右侧弹出的 SVG 素材库组件 -->
     <div>
       <SvgDrawer
@@ -589,9 +521,6 @@ const emit = defineEmits([
   'fitLogoToPanel',
   'layerAction',
   'setLogoSize',
-  'deleteAiOverlay',
-  'highlightPanel',
-  'clearPanelHighlight',
 ]);
 const fileInputRef = ref(null);
 const editingElement = inject('editingElement', ref({}));
@@ -628,73 +557,6 @@ watch(
   () => refreshLogoSize(),
   { immediate: true }
 );
-
-// ---- AI-generated graphic/overlay layers (side panels, halftones, reference
-// artwork images...) — a parallel, lightweight list driven straight from the
-// live canvas, not from props.logos. Resize reuses the exact same generic
-// resizeLogo()/setLogoSize mechanism real logos use (it only cares about an
-// object id, never that the object is literally a "logo").
-const PRIMITIVE_LABELS = {
-  'seam-panel': '侧边色块', 'side-panel': '侧边色块', waistband: '腰带', 'hem-band': '裤脚边',
-  'gradient-fade': '渐变过渡', halftone: '网点纹理', sash: '斜带', 'shoulder-yoke': '育克',
-  'color-split': '撞色分割', 'wave-lines': '波纹', 'scale-pattern': '鱼鳞纹',
-  'geometric-mosaic': '几何拼接', sunburst: '放射纹', 'chest-band': '胸前色带',
-  'side-stripes': '侧边条纹', pinstripes: '细条纹', 'stripe-fade': '渐隐条纹',
-  'side-symbols': '侧边图形', 'symbol-row': '符号排列', 'ornament-band': '图腾花边',
-  chevron: 'V形条带', 'slash-strokes': '斜划笔触', 'custom-shape': '图形',
-};
-const REGION_LABELS = {
-  FRONT_BODY: '前衣身', BACK_BODY: '后衣身', LEFT_PANT: '左裤腿', RIGHT_PANT: '右裤腿',
-  COLLAR: '领口', LEFT_SLEEVE: '左袖', RIGHT_SLEEVE: '右袖',
-};
-const regionLabel = (id) => REGION_LABELS[id] || id || '未知区域';
-const aiLayerLabel = (obj) => {
-  const desc = String(obj.description || '').trim();
-  if (desc) {
-    const first = desc.split(/\s+/)[0];
-    return PRIMITIVE_LABELS[first] || desc.slice(0, 24);
-  }
-  return obj.type === 'image' ? 'AI 插画贴图' : 'AI 图案色块';
-};
-
-const aiOverlayLayers = ref([]);
-const scanAiOverlays = () => {
-  const editor = getEditor();
-  if (!editor?.canvas) { aiOverlayLayers.value = []; return; }
-  aiOverlayLayers.value = editor.canvas.getObjects()
-    .filter((obj) => obj.designLayerType === 'panel-overlay')
-    .map((obj) => ({
-      id: obj.id,
-      label: aiLayerLabel(obj),
-      regionId: obj.clippedPanelId || '',
-      regionName: regionLabel(obj.clippedPanelId),
-      width: Math.round((obj.width || 0) * (obj.scaleX || 1)),
-      height: Math.round((obj.height || 0) * (obj.scaleY || 1)),
-    }));
-};
-onMounted(scanAiOverlays);
-watch(() => props.isActive, (active) => { if (active) scanAiOverlays(); });
-watch(() => props.modelType, scanAiOverlays);
-
-const onSelectAiLayer = (layer) => {
-  emit('selectElement', layer.id);
-  emit('highlightPanel', { panelId: layer.regionId, kind: 'active' });
-};
-const onHoverAiLayer = (layer) => emit('highlightPanel', { panelId: layer.regionId, kind: 'hover' });
-const onLeaveAiLayerHover = () => emit('clearPanelHighlight', { kind: 'hover' });
-const onDeleteAiLayer = (layer) => {
-  emit('deleteAiOverlay', { id: layer.id });
-  emit('clearPanelHighlight');
-  aiOverlayLayers.value = aiOverlayLayers.value.filter((item) => item.id !== layer.id);
-};
-const onResizeAiLayer = (layer, patch) => {
-  const width = Number.isFinite(patch.width) ? patch.width : undefined;
-  const height = Number.isFinite(patch.height) ? patch.height : undefined;
-  if (width === undefined && height === undefined) return;
-  emit('setLogoSize', { logoId: layer.id, width, height });
-  if (width !== undefined) layer.width = width;
-  if (height !== undefined) layer.height = height;
-};
 
 let syncedEditor = null;
 let sizeSyncHandler = null;
