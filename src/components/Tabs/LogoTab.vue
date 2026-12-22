@@ -247,13 +247,6 @@
         </div>
 
         <!-- clipped indicator badge -->
-        <div
-          v-if="logo.clippedPanelId"
-          class="absolute bottom-1 left-1 bg-indigo-600/90 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded flex items-center gap-0.5 pointer-events-none"
-        >
-          <font-awesome-icon :icon="['fas', 'crop']" class="text-[8px]" />
-          <span>{{ getPanelShortName(logo.clippedPanelId) }}</span>
-        </div>
       </div>
     </div>
 
@@ -325,9 +318,6 @@
           <font-awesome-icon :icon="['fas', 'layer-group']" class="text-indigo-500" />
           <span>图层层叠与管理 (Layer Stacking)</span>
         </label>
-        <span v-if="activeLogo && activeLogo.clippedPanelId" class="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
-          已对齐板片层
-        </span>
       </div>
 
       <p class="text-[11px] text-slate-500 dark:text-slate-400">
@@ -368,16 +358,6 @@
           <span class="text-[10px]">下移一层</span>
         </button>
 
-        <button
-          type="button"
-          @click="onLayerAction('moveToPanelLevel')"
-          :disabled="!activeLogo || !currentClippedPanelId"
-          class="py-2 px-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-300 dark:border-indigo-700 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-xs font-medium flex flex-col items-center justify-center gap-1 transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-          title="智能对齐：置于所选板片正上方（位于底色之上，领口/袖口包边之下）"
-        >
-          <font-awesome-icon :icon="['fas', 'layer-group']" class="text-xs text-indigo-600 dark:text-indigo-400" />
-          <span class="text-[10px]">置于板片层</span>
-        </button>
       </div>
 
       <div class="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-[10px] text-slate-500 dark:text-slate-400 space-y-1">
@@ -594,12 +574,6 @@ const onLayerAction = (action) => {
   });
 };
 
-const getPanelShortName = (panelId) => {
-  if (!panelId) return '';
-  const match = props.jerseyParts.find((panel) => panel.id === panelId);
-  if (match) return match.name;
-  return panelId.replace('COLOUR_', '');
-};
 
 const emitLogoColorChange = _.throttle((id, color) => {
   emit('changeLogoColor', { id, color });
