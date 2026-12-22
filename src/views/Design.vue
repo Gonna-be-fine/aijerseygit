@@ -573,7 +573,6 @@
               :isActive="currentTab === 'panel'"
               @selectElement="selectElement"
               @setLogoSize="handleLogoSizeChange"
-              @addPanelImage="handleAddPanelImage"
               @saveHistory="saveHistoryState"
               @deleteAiOverlay="handleDeleteAiOverlay"
               @highlightPanel="handleHighlightPanel"
@@ -1358,20 +1357,6 @@ const uploadLogo = async (payload) => {
     clippedPanelId: '',
   });
   saveHistoryState('添加 Logo 图章');
-};
-
-const handleAddPanelImage = async ({ url, panelId, name }) => {
-  if (!url || !panelId) return;
-  const editor = world?.getSvgEditorByType?.(modelType.value);
-  if (!editor || typeof editor.addPanelImage !== 'function') return;
-  try {
-    const image = await editor.addPanelImage(url, panelId, { description: name || '用户添加的版片图案' });
-    saveHistoryState('手动添加版片图案');
-    return image;
-  } catch (error) {
-    console.error('添加版片图案失败：', error);
-    alert(error?.message || '添加版片图案失败，请检查目标裁片。');
-  }
 };
 
 const handleSetLogoClip = async ({ logoId, panelId }) => {
