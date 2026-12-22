@@ -501,6 +501,13 @@
                 @click="() => setTab('logo')"
               />
               <TabButton
+                title="Edit Panels"
+                type="板片"
+                :active="currentTab === 'panel'"
+                :icon="['fas', 'crop']"
+                @click="() => setTab('panel')"
+              />
+              <TabButton
                 title="Edit Pattern"
                 type="图案"
                 :active="currentTab === 'pattern'"
@@ -543,7 +550,7 @@
             />
             <LogoTab
               v-show="currentTab === 'logo'"
-              :logos="currentRenderData.logos"
+              :logos="currentRenderData.logos.filter((logo) => logo.type !== 'panel-image')"
               :jerseyParts="currentRenderData.colors"
               :defaultLogoVisible="defaultLogoVisible"
               :isActive="currentTab === 'logo'"
@@ -560,6 +567,17 @@
               @setLogoClip="handleSetLogoClip"
               @fitLogoToPanel="handleFitLogoToPanel"
               @layerAction="handleLogoLayerAction"
+              @setLogoSize="handleLogoSizeChange"
+            />
+            <PanelTab
+              v-if="currentTab === 'panel'"
+              :jerseyParts="currentRenderData.colors"
+              :modelType="modelType"
+              :world="worldInstance || {}"
+              :isActive="currentTab === 'panel'"
+              @selectElement="selectElement"
+              @setLogoClip="handleSetLogoClip"
+              @fitLogoToPanel="handleFitLogoToPanel"
               @setLogoSize="handleLogoSizeChange"
               @deleteAiOverlay="handleDeleteAiOverlay"
               @highlightPanel="handleHighlightPanel"
@@ -621,6 +639,7 @@ import { useRoute, useRouter } from 'vue-router';
 import StyleTab from '../components/Tabs/StyleTab.vue';
 import TextTab from '../components/Tabs/TextTab.vue';
 import LogoTab from '../components/Tabs/LogoTab.vue';
+import PanelTab from '../components/Tabs/PanelTab.vue';
 import ColorTab from '../components/Tabs/ColorTab.vue';
 import PatternTab from '../components/Tabs/PatternTab.vue';
 import OrderTab from '../components/Tabs/OrderTab.vue';
