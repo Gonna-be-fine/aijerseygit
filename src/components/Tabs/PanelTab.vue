@@ -40,6 +40,10 @@
         <button type="button" @click="selectLayer(layer)" class="w-8 h-8 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500" title="在画布中选择">
           <font-awesome-icon :icon="['fas', 'crosshairs']" />
         </button>
+        <div class="flex flex-col gap-1">
+          <button type="button" @click="moveLayer(layer, 'up')" class="w-8 h-7 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500" title="上移一层"><font-awesome-icon :icon="['fas', 'arrow-up']" /></button>
+          <button type="button" @click="moveLayer(layer, 'down')" class="w-8 h-7 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500" title="下移一层"><font-awesome-icon :icon="['fas', 'arrow-down']" /></button>
+        </div>
         <button type="button" @click="deleteLayer(layer)" class="w-8 h-8 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/30 text-slate-400 hover:text-red-500" title="删除图层">
           <font-awesome-icon :icon="['fas', 'trash-alt']" />
         </button>
