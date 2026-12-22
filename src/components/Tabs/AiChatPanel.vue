@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-col gap-3">
+  <div class="flex flex-col gap-3 h-[min(68vh,42rem)] min-h-[22rem] overflow-hidden">
     <!-- Restore the last conversation of this page (after a refresh) -->
     <div
       v-if="restorable"
@@ -16,7 +16,7 @@
     <!-- Messages -->
     <div
       ref="scrollBox"
-      class="h-[min(30rem,50vh)] overflow-y-auto rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/30 p-3 space-y-2.5"
+      class="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/30 p-3 space-y-2.5"
     >
       <div v-if="!messages.length" class="space-y-2.5">
         <p class="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
@@ -211,8 +211,8 @@
       </div>
     </div>
 
-    <!-- Composer: pinned to the bottom of the page scroll, independent of the thread's own scroll -->
-    <div class="sticky bottom-0 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 pt-2 pb-1 space-y-2 z-10">
+    <!-- Composer stays in the chat panel; only the message list scrolls. -->
+    <div class="shrink-0 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 pt-2 pb-1 space-y-2">
       <!-- Attached reference image -->
       <div v-if="attachedImage" class="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
         <div class="relative shrink-0">
