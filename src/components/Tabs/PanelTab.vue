@@ -1,5 +1,13 @@
 <template>
   <div class="space-y-4">
+    <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 space-y-3">
+      <div><p class="text-xs font-bold text-slate-700 dark:text-slate-200">添加版片图案</p><p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">上传图片并指定现有模板裁片，自动创建裁切图层；不会改变球衣原始版型。</p></div>
+      <select v-model="newPanelId" class="w-full px-2 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-200">
+        <option value="" disabled>请选择目标裁片</option><option v-for="panel in jerseyParts" :key="panel.id" :value="panel.id">{{ panel.name }}（{{ panel.id }}）</option>
+      </select>
+      <input ref="uploadInput" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" @change="handleUpload" />
+      <button type="button" @click="uploadInput?.click()" :disabled="!newPanelId || isAdding || !jerseyParts.length" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed">{{ isAdding ? '正在添加…' : '上传图片并添加到版片' }}</button>
+    </div>
     <div class="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
       <div>
         <p class="text-xs font-bold text-slate-700 dark:text-slate-200">AI 裁片图层</p>
@@ -37,6 +45,10 @@
         </button>
       </div>
 
+      <div class="flex items-center gap-2">
+        <button type="button" @click="moveLayer(layer, 'top')" class="flex-1 py-1.5 rounded-lg border text-[10px]">置于顶层</button>
+        <button type="button" @click="moveLayer(layer, 'bottom')" class="flex-1 py-1.5 rounded-lg border text-[10px]">置于底层</button>
+      </div>
       <div class="grid grid-cols-2 gap-2">
         <label class="text-[10px] text-slate-500 dark:text-slate-400">宽度(px)
           <input type="number" min="1" :value="layer.width" @change="resizeLayer(layer, { width: $event.target.valueAsNumber })"
@@ -74,14 +86,18 @@ const props = defineProps({
   isActive: { type: Boolean, default: false },
 });
 const emit = defineEmits([
-  'selectElement', 'setLogoClip', 'fitLogoToPanel', 'setLogoSize',
+  'selectElement', 'setLogoClip', 'fitLogoToPanel', 'setLogoSize', 'addPanelImage', 'saveHistory',
   'deleteAiOverlay', 'highlightPanel', 'clearPanelHighlight',
 ]);
 const editingElement = inject('editingElement', ref({}));
 const layers = ref([]);
+const newPanelId = ref(props.jerseyParts[0]?.id || '');
+const uploadInput = ref(null);
+const isAdding = ref(false);
 let boundCanvas = null;
 const getEditor = () => props.world?.getSvgEditorByType?.(props.modelType) || null;
 const regionName = (id) => props.jerseyParts.find((item) => item.id === id)?.name || id || '未指定';
+watch(() => props.jerseyParts, (parts) => { if (!parts.some((item) => item.id === newPanelId.value)) newPanelId.value = parts[0]?.id || ''; }, { immediate: true });
 
 const scanLayers = () => {
   const canvas = getEditor()?.canvas;
@@ -122,11 +138,41 @@ const selectLayer = (layer) => {
 };
 const highlight = (layer, kind) => emit('highlightPanel', { panelId: layer.regionId, kind });
 const clearHighlight = (kind) => emit('clearPanelHighlight', { kind });
+const handleUpload = async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file || !newPanelId.value) return;
+  isAdding.value = true;
+  try {
+    const url = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    emit('addPanelImage', { url, panelId: newPanelId.value, name: file.name });
+  } finally { isAdding.value = false; }
+};
+const moveLayer = (layer, direction) => {
+  const editor = getEditor();
+  const canvas = editor?.canvas;
+  const object = canvas?.getObjectById?.(layer.id);
+  if (!canvas || !object) return;
+  if (direction === 'up') canvas.bringObjectForward?.(object);
+  else if (direction === 'down') canvas.sendObjectBackwards?.(object);
+  else if (direction === 'top') canvas.bringObjectToFront?.(object);
+  else if (direction === 'bottom') canvas.sendObjectToBack?.(object);
+  canvas.requestRenderAll?.();
+  editor.markTextureNeedsUpdate?.();
+  emit('saveHistory', '调整版片图层层级：' + layer.label);
+  scanLayers();
+};
 const setClip = (layer, panelId) => {
   emit('setLogoClip', { logoId: layer.id, panelId });
   layer.regionId = panelId;
   layer.regionName = regionName(panelId);
   layer.hasClipPath = Boolean(panelId);
+  emit('saveHistory', '调整版片裁切：' + layer.label);
 };
 const fitToPanel = (layer) => emit('fitLogoToPanel', { logoId: layer.id, panelId: layer.regionId });
 const resizeLayer = (layer, patch) => {
@@ -136,9 +182,11 @@ const resizeLayer = (layer, patch) => {
   emit('setLogoSize', { logoId: layer.id, width, height });
   if (width !== undefined) layer.width = width;
   if (height !== undefined) layer.height = height;
+  emit('saveHistory', '调整版片尺寸：' + layer.label);
 };
 const deleteLayer = (layer) => {
   emit('deleteAiOverlay', { id: layer.id });
+  emit('saveHistory', '删除版片图层：' + layer.label);
   layers.value = layers.value.filter((item) => item.id !== layer.id);
 };
 onMounted(attachCanvas);
