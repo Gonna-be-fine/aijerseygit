@@ -551,11 +551,9 @@
             <LogoTab
               v-show="currentTab === 'logo'"
               :logos="currentRenderData.logos.filter((logo) => logo.type !== 'panel-image')"
-              :jerseyParts="currentRenderData.colors"
               :defaultLogoVisible="defaultLogoVisible"
               :isActive="currentTab === 'logo'"
               :modelType="modelType"
-              :sportType="currentProduct?.sportType"
               :world="worldInstance || {}"
               @selectElement="selectElement"
               @uploadLogo="uploadLogo"
@@ -564,8 +562,6 @@
               @changeLogoColor="changeLogoColor"
               @toggleLogoBackgroundRemoval="toggleLogoBackgroundRemoval"
               @toggleDefaultLogoVisibility="toggleDefaultLogoVisibility"
-              @setLogoClip="handleSetLogoClip"
-              @fitLogoToPanel="handleFitLogoToPanel"
               @layerAction="handleLogoLayerAction"
               @setLogoSize="handleLogoSizeChange"
             />
@@ -576,9 +572,9 @@
               :world="worldInstance || {}"
               :isActive="currentTab === 'panel'"
               @selectElement="selectElement"
-              @setLogoClip="handleSetLogoClip"
-              @fitLogoToPanel="handleFitLogoToPanel"
               @setLogoSize="handleLogoSizeChange"
+              @addPanelImage="handleAddPanelImage"
+              @saveHistory="saveHistoryState"
               @deleteAiOverlay="handleDeleteAiOverlay"
               @highlightPanel="handleHighlightPanel"
               @clearPanelHighlight="handleClearPanelHighlight"
@@ -1362,6 +1358,20 @@ const uploadLogo = async (payload) => {
     clippedPanelId: '',
   });
   saveHistoryState('添加 Logo 图章');
+};
+
+const handleAddPanelImage = async ({ url, panelId, name }) => {
+  if (!url || !panelId) return;
+  const editor = world?.getSvgEditorByType?.(modelType.value);
+  if (!editor || typeof editor.addPanelImage !== 'function') return;
+  try {
+    const image = await editor.addPanelImage(url, panelId, { description: name || '用户添加的版片图案' });
+    saveHistoryState('手动添加版片图案');
+    return image;
+  } catch (error) {
+    console.error('添加版片图案失败：', error);
+    alert(error?.message || '添加版片图案失败，请检查目标裁片。');
+  }
 };
 
 const handleSetLogoClip = async ({ logoId, panelId }) => {
