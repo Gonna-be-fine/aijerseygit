@@ -1390,7 +1390,7 @@ const triggerAgentPanelDesign = async () => {
       if (!item?.assetUrl || !item?.targetRegion) continue;
       try {
         currentLoadingStep.value = `正在应用 ${item.targetRegion} 图案...`;
-        const image = await editor.addPanelImage(item.assetUrl, item.targetRegion);
+        await editor.addPanelImage(item.assetUrl, item.targetRegion);
         appliedCount += 1;
       } catch (error) {
         console.error('[AI Panel Design] failed to apply generated image:', item.targetRegion, error);
@@ -1450,7 +1450,7 @@ const triggerPanelImageGeneration = async () => {
     }
 
     currentLoadingStep.value = '正在将图案裁剪到原始球衣板片...';
-    const image = await editor.addPanelImage(assetUrl, resolvedTargetRegion);
+    await editor.addPanelImage(assetUrl, resolvedTargetRegion);
     editor.canvas.requestRenderAll();
     editor.markTextureNeedsUpdate();
     emit('save-history', '应用 AI 板片图案');
@@ -2121,7 +2121,7 @@ const applyDesignToJersey = async () => {
     for (const panelImage of result.panelImages) {
       if (!panelImage?.assetUrl || !panelImage?.regionId) continue;
       try {
-        const image = await editor.addPanelImage(panelImage.assetUrl, panelImage.regionId, {
+        await editor.addPanelImage(panelImage.assetUrl, panelImage.regionId, {
           fit: panelImage.fit || 'cover',
           id: panelImage.id,
           position: panelImage.position,
