@@ -90,7 +90,7 @@ const props = defineProps({
   isActive: { type: Boolean, default: false },
 });
 const emit = defineEmits([
-  'selectElement', 'setLogoClip', 'fitLogoToPanel', 'setLogoSize', 'addPanelImage', 'saveHistory',
+  'selectElement', 'setLogoClip', 'fitLogoToPanel', 'setLogoSize', 'saveHistory',
   'deleteAiOverlay', 'highlightPanel', 'clearPanelHighlight',
 ]);
 const editingElement = inject('editingElement', ref({}));
@@ -154,7 +154,13 @@ const handleUpload = async (event) => {
       reader.onerror = reject;
       reader.readAsDataURL(file);
     });
-    emit('addPanelImage', { url, panelId: newPanelId.value, name: file.name });
+    const editor = getEditor();
+    if (!editor?.addPanelImage) throw new Error('当前编辑器不支持添加版片图案');
+    await editor.addPanelImage(url, newPanelId.value, { description: file.name });
+    emit('saveHistory', '手动添加版片图案：' + file.name);
+  } catch (error) {
+    console.error('添加版片图案失败：', error);
+    window.alert(error?.message || '添加版片图案失败');
   } finally { isAdding.value = false; }
 };
 const moveLayer = (layer, direction) => {
