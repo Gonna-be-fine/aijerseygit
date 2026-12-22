@@ -1118,9 +1118,8 @@ const applyPieceDocument = async (pieceType, pieceDocument, keepOnTopRegionIds =
   }
 
   // 3. V2 overlays (the renderer removes the previous AI overlays itself).
-  pantData.logos = pantData.logos.filter((logo) => logo.type !== 'panel-image');
-  const createdOverlays = await applyDesignDocumentOverlays(pieceDocument, pantEditor, { keepOnTopRegionIds });
-    });
+  pantData.logos = (pantData.logos || []).filter((logo) => logo.type !== 'panel-image');
+  await applyDesignDocumentOverlays(pieceDocument, pantEditor, { keepOnTopRegionIds });
   pantData.panelOverlays = (pieceDocument.layers.overlays || []).filter((overlay) => overlay.type === 'shape');
 
   if (options.chat) {
@@ -2106,10 +2105,9 @@ const applyDesignToJersey = async () => {
   // V2 owns the complete overlay collection. The v1 fields below remain only
   // as a fallback for older API responses.
   if (result.designDocumentV2) {
-    const createdOverlays = await applyDesignDocumentOverlays(result.designDocumentV2, editor, {
+    await applyDesignDocumentOverlays(result.designDocumentV2, editor, {
       keepOnTopRegionIds: keepOnTop[primaryPiece] || [],
     });
-      });
     targetData.panelOverlays = result.designDocumentV2.layers.overlays
       .filter((overlay) => overlay.type === 'shape');
   }
