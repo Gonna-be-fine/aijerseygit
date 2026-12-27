@@ -325,7 +325,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onDeactivated, onMounted } from 'vue';
 import { get, post } from '../../utils/request';
 import { useToast } from '../../utils/toast';
 import { useRouter, useRoute } from 'vue-router';
@@ -504,6 +504,11 @@ const handleAIRequestError = (error, fallbackMessage) => {
 const showMoreMenu = ref(false);
 const showModelSheet = ref(false);
 const openModelSheet = () => { showMoreMenu.value = false; showModelSheet.value = true; };
+// A teleported sheet / dropdown must not stay visible after switching tabs.
+onDeactivated(() => {
+  showMoreMenu.value = false;
+  showModelSheet.value = false;
+});
 const chatQuickActions = [
   { key: 'model', icon: 'shirt', label: '模特试穿', desc: '用当前设计生成一张宣传照', cost: aiPointCosts.modelTryOn },
 ];
@@ -1199,6 +1204,17 @@ const chatDesignContext = () => {
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const isHexColor = (value) => typeof value === 'string' && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(value);
 
+const overlayCanvasId = (overlay) => {
+  if (overlay?.type === 'shape') {
+    return `ai-panel-${String(overlay.regionId || '').toLowerCase()}-${overlay.id}`;
+  }
+  if (overlay?.type === 'template-shape') {
+    const regionId = String(overlay.sourceRegionId || overlay.regionId || '').toLowerCase();
+    return `ai-region-${regionId}-${overlay.id}`;
+  }
+  return overlay?.id;
+};
+
 /**
  * Before a chat edit: fold what the customer did on the canvas into the AI
  * document (dragged / resized / retyped / deleted AI texts and logos), give
@@ -1255,7 +1271,9 @@ const prepareChatDocument = (pieceId, document) => {
   // deleted one on the canvas (e.g. via the new Delete-key shortcut), drop it
   // here too so the next chat turn does not silently recreate it.
   doc.layers.overlays = (doc.layers.overlays || []).flatMap((overlay) => {
-    const object = objectOf(overlay.id);
+    // Shape / template-shape overlays are rendered under prefixed canvas ids
+    // (see FabricEditor.addPanelOverlays / addRegionLayers), not overlay.id.
+    const object = objectOf(overlayCanvasId(overlay));
     if (object) return [overlay];
     dirty = true;
     return [];

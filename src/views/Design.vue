@@ -600,16 +600,20 @@
               @addPlayer="addPlayer"
               @removePlayer="removePlayer"
             />
-            <AITab
-              v-if="currentTab === 'ai'"
-              :currentRenderData="currentRenderData"
-              :renderData="renderData"
-              :currentProduct="currentProduct"
-              :modelType="modelType"
-              :world="world"
-              :editType="editType"
-              @uploadLogo="uploadLogo"
-            />
+            <!-- Keep the AI tab alive across tab switches: chat messages, draft,
+                 uploaded image and local AI documents must survive unmounting. -->
+            <KeepAlive>
+              <AITab
+                v-if="currentTab === 'ai'"
+                :currentRenderData="currentRenderData"
+                :renderData="renderData"
+                :currentProduct="currentProduct"
+                :modelType="modelType"
+                :world="world"
+                :editType="editType"
+                @uploadLogo="uploadLogo"
+              />
+            </KeepAlive>
           </div>
         </div>
       </div>

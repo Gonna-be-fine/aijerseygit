@@ -137,6 +137,18 @@
           </div>
           <div v-else class="whitespace-pre-line">{{ plain(msg.content) }}</div>
 
+          <div v-if="msg.role === 'user' && msg.status !== 'pending'" class="flex justify-end pt-0.5">
+            <button
+              type="button"
+              :disabled="isSending"
+              title="把这条指令填回输入框修改后重新发送"
+              @click="editMessage(msg)"
+              class="text-[9px] leading-none text-indigo-100/80 hover:text-white underline underline-offset-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              修改
+            </button>
+          </div>
+
           <!-- Concept previews -->
           <div v-if="msg.payload?.concepts?.length" class="grid grid-cols-2 gap-1.5 pt-0.5">
             <div v-for="(concept, index) in msg.payload.concepts" :key="concept.id" class="rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
@@ -213,6 +225,20 @@
 
     <!-- Composer stays in the chat panel; only the message list scrolls. -->
     <div class="shrink-0 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 pt-2 pb-1 space-y-2">
+      <div
+        v-if="editingKey"
+        class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/30 text-[10px] text-indigo-600 dark:text-indigo-300"
+      >
+        <font-awesome-icon :icon="['fas', 'pen']" class="text-[9px] shrink-0" />
+        <span class="flex-1">正在修改已发送的指令，发送后会作为新指令继续修改当前设计。</span>
+        <button
+          type="button"
+          @click="cancelEdit"
+          class="font-bold hover:text-indigo-800 dark:hover:text-indigo-200 cursor-pointer shrink-0"
+        >
+          取消
+        </button>
+      </div>
       <!-- Attached reference image -->
       <div v-if="attachedImage" class="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
         <div class="relative shrink-0">
@@ -238,26 +264,28 @@
           :disabled="isSending"
           @keydown.enter="onEnter"
           placeholder="说你想要什么，例如：设计一款像篮网的球服 / 给我几张参考图 / 上衣加兔子 logo / 删掉胸口的号码（Enter 发送，Shift+Enter 换行）"
-          class="w-full p-3 pr-24 border border-slate-250 dark:border-slate-800/80 bg-white dark:bg-slate-950 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-all resize-none shadow-sm leading-relaxed disabled:opacity-60"
+          class="w-full p-3 pr-32 border border-slate-250 dark:border-slate-800/80 bg-white dark:bg-slate-950 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-all resize-none shadow-sm leading-relaxed disabled:opacity-60"
         ></textarea>
         <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="onPickImage" />
-        <button
-          type="button"
-          :disabled="isSending"
-          @click="fileInput?.click()"
-          title="上传参考图，按图设计"
-          class="absolute right-16 bottom-2.5 text-[11px] px-2 py-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer disabled:opacity-40"
-        >
-          <font-awesome-icon :icon="['fas', 'image']" />
-        </button>
-        <button
-          type="button"
-          :disabled="isSending || (!input.trim() && !attachedImage)"
-          @click="send(input)"
-          class="absolute right-2 bottom-2.5 text-[10px] font-bold px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          发送
-        </button>
+        <div class="absolute right-2 bottom-2.5 flex items-center gap-2">
+          <button
+            type="button"
+            :disabled="isSending"
+            @click="fileInput?.click()"
+            title="上传参考图，按图设计"
+            class="shrink-0 text-[11px] px-2 py-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer disabled:opacity-40"
+          >
+            <font-awesome-icon :icon="['fas', 'image']" />
+          </button>
+          <button
+            type="button"
+            :disabled="isSending || (!input.trim() && !attachedImage)"
+            @click="send(input)"
+            class="shrink-0 whitespace-nowrap text-[10px] font-bold px-3 py-1.5 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {{ editingKey ? '发送修改' : '发送' }}
+          </button>
+        </div>
       </div>
       <div class="flex items-center justify-between">
         <span class="text-[9px] text-slate-400">对话和每一版设计都会保存，刷新页面后可以继续。</span>
@@ -276,7 +304,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { get, post } from '../../utils/request';
 import { openProgressStream } from '../../utils/progressStream';
 
@@ -337,7 +365,66 @@ const attachedImage = ref('');
 const conversationId = ref(null);
 const currentVersion = ref(0);
 const restorable = ref(null);
+const editingKey = ref(null);
+const editingBackup = ref(null);
 let seq = 0;
+
+const resetEditState = () => {
+  editingKey.value = null;
+  editingBackup.value = null;
+};
+
+const focusComposerAtEnd = () => {
+  nextTick(() => {
+    const el = textareaInput.value;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange?.(el.value.length, el.value.length);
+  });
+};
+
+const fetchImageDataUrl = async (url) => {
+  if (!url) return '';
+  if (/^data:image\//i.test(url)) return url;
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('参考图读取失败');
+  const blob = await response.blob();
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('参考图读取失败'));
+    reader.readAsDataURL(blob);
+  });
+};
+
+/** Load a sent instruction (and its uploaded image) back into the composer so the customer can edit and resend it. */
+const editMessage = async (msg) => {
+  const imageUrl = msg.localImage || msg.payload?.referenceImageUrl || '';
+  if (isSending.value || msg.role !== 'user' || (!msg.content && !imageUrl)) return;
+  if (!editingKey.value) editingBackup.value = { input: input.value, attachedImage: attachedImage.value };
+  editingKey.value = msg.key;
+  input.value = msg.content || '';
+  attachedImage.value = msg.localImage || '';
+  focusComposerAtEnd();
+  if (!imageUrl || msg.localImage) return;
+  try {
+    const dataUrl = await fetchImageDataUrl(imageUrl);
+    if (editingKey.value !== msg.key) return;
+    attachedImage.value = dataUrl;
+  } catch (error) {
+    if (editingKey.value !== msg.key) return;
+    props.onError(error, '参考图加载失败，请重新上传后再发送。');
+  }
+};
+
+const cancelEdit = () => {
+  const backup = editingBackup.value;
+  if (backup) {
+    input.value = backup.input;
+    attachedImage.value = backup.attachedImage;
+  }
+  resetEditState();
+};
 
 const designedAny = computed(() => props.pieces.some((piece) => props.documents?.[piece.id]));
 const examples = computed(() => (designedAny.value
@@ -412,6 +499,12 @@ const scrollToBottom = async () => {
   if (scrollBox.value) scrollBox.value.scrollTop = scrollBox.value.scrollHeight;
 };
 
+// KeepAlive returns to the panel without remounting: make sure the newest
+// messages (possibly received while another tab was open) are visible.
+onActivated(() => {
+  scrollToBottom();
+});
+
 const push = (message) => {
   messages.value.push({ key: `l${++seq}`, ...message });
   scrollToBottom();
@@ -476,6 +569,7 @@ const restore = async () => {
   const detail = restorable.value;
   if (!detail) return;
   restorable.value = null;
+  resetEditState();
   adopt(detail);
   await renderStored(detail);
   await reattachPending(detail);
@@ -538,6 +632,7 @@ const renderStored = async (detail) => {
 const startNew = async () => {
   const old = conversationId.value || restorable.value?.conversation?.id;
   restorable.value = null;
+  resetEditState();
   conversationId.value = null;
   currentVersion.value = 0;
   messages.value = [];
@@ -600,7 +695,7 @@ const collectClientState = () => {
 const pendingTextOf = (text, extra) => {
   if (extra.selectedConceptId) return '正在按这张参考图还原成可编辑设计，大约需要 1-2 分钟…';
   if (attachedImage.value) return '正在看图并还原设计，大约需要 1-2 分钟…';
-  if (/参考图|效果图|预览图|概念图/.test(text)) return '正在生成参考图…';
+  if (/^(?:给我|帮我|来|出|生成|画|先出|再出|多出|多给)[^，。！？]{0,16}(?:参考图|效果图|预览图|概念图|参考方案|设计方案)/.test(text)) return '正在生成参考图…';
   if (/^撤销|回到第/.test(text)) return '正在切换版本…';
   return designedAny.value ? '正在处理…（局部修改约 10 秒，整套重新设计约 1 分钟）' : '正在设计，大约需要 1 分钟…';
 };
@@ -612,6 +707,7 @@ const send = async (raw, extra = {}) => {
   if (!props.requireLogin()) return;
   restorable.value = null;
 
+  resetEditState();
   input.value = '';
   const userBubble = push({ role: 'user', content: text, status: 'done', localImage: image || undefined });
   const reply = push({ role: 'assistant', status: 'pending', content: pendingTextOf(text, extra), steps: [], startedAt: Date.now() });
