@@ -27,19 +27,21 @@ export function resolveStudioPalette(bodyColorHex, preset, syncBackdrop) {
     tmp.setHSL(hue, THREE.MathUtils.clamp(baseSat * sMul, 0, 0.34), THREE.MathUtils.clamp(l, 0.04, 0.96));
     return `#${tmp.getHexString()}`;
   };
+  // 柔化背景墙渐变：把顶部到地面的亮度跨度往中间收一点（factor 越小越柔和），减少“一块块”的生硬过渡
+  const softenWallL = (l, mid, factor = 0.75) => mid + (l - mid) * factor;
 
   if (preset === 'reference') {
     if (isNeutral && !isWhiteGarment) {
       return {
-        top: '#242628',
-        upperMid: '#434647',
-        mid: '#616565',
-        cove: '#8a8f90',
-        floorEdge: '#aeb4b5',
-        floorCenter: '#cfd3d4',
+        top: '#383b3f',
+        upperMid: '#505455',
+        mid: '#676b6b',
+        cove: '#868b8c',
+        floorEdge: '#a0a7a8',
+        floorCenter: '#b8bec0',
         glassTint: '#2b3034',
         glassEdge: '#9fd0d6',
-        bg: '#242628',
+        bg: '#383b3f',
         fog: '#4f5355',
         hemiSky: '#dce3ec',
         hemiGround: '#616568',
@@ -48,15 +50,15 @@ export function resolveStudioPalette(bodyColorHex, preset, syncBackdrop) {
     }
     const wallShift = isWhiteGarment ? -0.06 : 0;
     return {
-      top: makeHex(1.05, 0.15 + wallShift * 0.4),
-      upperMid: makeHex(0.95, 0.25 + wallShift * 0.7),
-      mid: makeHex(0.88, 0.37 + wallShift),
-      cove: makeHex(0.70, 0.54 + wallShift * 0.5),
-      floorEdge: makeHex(0.48, 0.67 + wallShift * 0.3),
-      floorCenter: makeHex(0.32, 0.80 + wallShift * 0.2),
+      top: makeHex(1.05, softenWallL(0.15 + wallShift * 0.4, 0.475)),
+      upperMid: makeHex(0.95, softenWallL(0.25 + wallShift * 0.7, 0.475)),
+      mid: makeHex(0.88, softenWallL(0.37 + wallShift, 0.475)),
+      cove: makeHex(0.70, softenWallL(0.54 + wallShift * 0.5, 0.475)),
+      floorEdge: makeHex(0.48, softenWallL(0.67 + wallShift * 0.3, 0.475)),
+      floorCenter: makeHex(0.32, softenWallL(0.80 + wallShift * 0.2, 0.475)),
       glassTint: makeHex(0.75, 0.20),
       glassEdge: makeHex(0.55, 0.78),
-      bg: makeHex(1.05, 0.15 + wallShift * 0.4),
+      bg: makeHex(1.05, softenWallL(0.15 + wallShift * 0.4, 0.475)),
       fog: makeHex(0.82, 0.32),
       hemiSky: makeHex(0.38, 0.88),
       hemiGround: makeHex(0.55, 0.38),
@@ -67,15 +69,15 @@ export function resolveStudioPalette(bodyColorHex, preset, syncBackdrop) {
   if (preset === 'dramatic') {
     if (isNeutral) {
       return {
-        top: '#0f1012',
-        upperMid: '#1b1e21',
-        mid: '#2e3236',
+        top: '#1c1e22',
+        upperMid: '#25292e',
+        mid: '#34383d',
         cove: '#464b50',
-        floorEdge: '#5b6065',
-        floorCenter: '#81878d',
+        floorEdge: '#565b60',
+        floorCenter: '#72787e',
         glassTint: '#14171a',
         glassEdge: '#7fb3bd',
-        bg: '#0f1012',
+        bg: '#1c1e22',
         fog: '#25282c',
         hemiSky: '#a8b8cf',
         hemiGround: '#282b30',
@@ -83,15 +85,15 @@ export function resolveStudioPalette(bodyColorHex, preset, syncBackdrop) {
       };
     }
     return {
-      top: makeHex(1.15, 0.06),
-      upperMid: makeHex(1.05, 0.12),
-      mid: makeHex(0.95, 0.20),
-      cove: makeHex(0.80, 0.30),
-      floorEdge: makeHex(0.62, 0.40),
-      floorCenter: makeHex(0.44, 0.54),
+      top: makeHex(1.15, softenWallL(0.06, 0.30)),
+      upperMid: makeHex(1.05, softenWallL(0.12, 0.30)),
+      mid: makeHex(0.95, softenWallL(0.20, 0.30)),
+      cove: makeHex(0.80, softenWallL(0.30, 0.30)),
+      floorEdge: makeHex(0.62, softenWallL(0.40, 0.30)),
+      floorCenter: makeHex(0.44, softenWallL(0.54, 0.30)),
       glassTint: makeHex(0.95, 0.10),
       glassEdge: makeHex(0.65, 0.68),
-      bg: makeHex(1.15, 0.06),
+      bg: makeHex(1.15, softenWallL(0.06, 0.30)),
       fog: makeHex(0.9, 0.16),
       hemiSky: makeHex(0.5, 0.74),
       hemiGround: makeHex(0.7, 0.2),
@@ -102,15 +104,15 @@ export function resolveStudioPalette(bodyColorHex, preset, syncBackdrop) {
   // Bright studio preset
   if (isNeutral) {
     return {
-      top: '#9ca3a9',
-      upperMid: '#b8bfc4',
-      mid: '#d2d8dc',
-      cove: '#e1e5e8',
-      floorEdge: '#e9ecef',
-      floorCenter: '#f4f6f8',
+      top: '#a7adb3',
+      upperMid: '#bcc3c7',
+      mid: '#cfd5da',
+      cove: '#dadfe3',
+      floorEdge: '#e0e4e8',
+      floorCenter: '#e7ecf0',
       glassTint: '#aeb8be',
       glassEdge: '#7ebcc4',
-      bg: '#b0b7bc',
+      bg: '#a7adb3',
       fog: '#cfd5d9',
       hemiSky: '#f6f8fa',
       hemiGround: '#ced4da',
@@ -118,15 +120,15 @@ export function resolveStudioPalette(bodyColorHex, preset, syncBackdrop) {
     };
   }
   return {
-    top: makeHex(0.62, 0.64),
-    upperMid: makeHex(0.55, 0.74),
-    mid: makeHex(0.48, 0.82),
-    cove: makeHex(0.38, 0.88),
-    floorEdge: makeHex(0.28, 0.91),
-    floorCenter: makeHex(0.18, 0.95),
+    top: makeHex(0.62, softenWallL(0.64, 0.795)),
+    upperMid: makeHex(0.55, softenWallL(0.74, 0.795)),
+    mid: makeHex(0.48, softenWallL(0.82, 0.795)),
+    cove: makeHex(0.38, softenWallL(0.88, 0.795)),
+    floorEdge: makeHex(0.28, softenWallL(0.91, 0.795)),
+    floorCenter: makeHex(0.18, softenWallL(0.95, 0.795)),
     glassTint: makeHex(0.42, 0.68),
     glassEdge: makeHex(0.55, 0.76),
-    bg: makeHex(0.58, 0.68),
+    bg: makeHex(0.58, softenWallL(0.68, 0.795)),
     fog: makeHex(0.42, 0.81),
     hemiSky: makeHex(0.20, 0.96),
     hemiGround: makeHex(0.32, 0.78),

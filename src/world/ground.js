@@ -296,7 +296,8 @@ export class Ground {
     if (renderer) {
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
       const envScene = buildStudioEnvScene();
-      this.envTex = pmremGenerator.fromScene(envScene, 0.025).texture;
+      // 柔化环境反射：提高 PMREM 模糊参数（比上一版略微调回去一点，避免太雾面）
+      this.envTex = pmremGenerator.fromScene(envScene, 0.035).texture;
       pmremGenerator.dispose();
       envScene.traverse((obj) => {
         if (obj.isMesh) {
@@ -372,20 +373,21 @@ export class Ground {
     this.floorMaps = createStudioFloorMaps(maxAniso);
     this.floorGeo = new THREE.CircleGeometry(STUDIO_FLOOR_RADIUS, 96);
     this.floorGeo.rotateX(-Math.PI / 2);
+    // 柔化地面反射：roughness/clearcoatRoughness 调高、envMapIntensity 调低，减少镜面感
     this.floorMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(this.palette.glassTint),
       normalMap: this.floorMaps.normalMap,
       normalScale: new THREE.Vector2(0.05, 0.05),
-      roughness: 0.02,
+      roughness: 0.04,
       metalness: 0.14,
       ior: 1.52,
       reflectivity: 1.0,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.012,
+      clearcoatRoughness: 0.03,
       transparent: true,
       opacity: 0.24,
       depthWrite: false,
-      envMapIntensity: 1.9,
+      envMapIntensity: 1.6,
     });
     this.floorMesh = new THREE.Mesh(this.floorGeo, this.floorMat);
     this.floorMesh.position.y = 0.001;
@@ -423,10 +425,11 @@ export class Ground {
     this.glassOverlayTex = createGlassOverlayTexture(maxAniso);
     this.glassOverlayGeo = new THREE.CircleGeometry(STUDIO_FLOOR_RADIUS, 96);
     this.glassOverlayGeo.rotateX(-Math.PI / 2);
+    // 减弱玻璃面高光叠加层的强度
     this.glassOverlayMat = new THREE.MeshBasicMaterial({
       map: this.glassOverlayTex,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.6,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -437,10 +440,11 @@ export class Ground {
 
     // Thick beveled tempered glass stage rim
     this.glassEdgeGeo = new THREE.CylinderGeometry(STUDIO_FLOOR_RADIUS, 3.20, 0.075, 96, 1, true);
+    // 降低玻璃边缘的自发光强度，边沿不再那么刺眼
     this.glassEdgeMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(this.palette.glassEdge),
       emissive: new THREE.Color(this.palette.glassEdge),
-      emissiveIntensity: 0.32,
+      emissiveIntensity: 0.18,
       roughness: 0.08,
       metalness: 0.25,
       clearcoat: 1.0,
@@ -457,10 +461,11 @@ export class Ground {
     // Chamfered top glass bevel lip ring catching crisp studio specular highlights
     this.glassBevelGeo = new THREE.TorusGeometry(STUDIO_FLOOR_RADIUS, 0.011, 16, 128);
     this.glassBevelGeo.rotateX(Math.PI / 2);
+    // 降低玻璃倒角高光的自发光强度
     this.glassBevelMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(this.palette.glassEdge),
       emissive: new THREE.Color(this.palette.glassEdge),
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.32,
       roughness: 0.05,
       metalness: 0.35,
       clearcoat: 1.0,
@@ -764,13 +769,14 @@ export class Ground {
     if (isGlass) {
       this.floorMat.color.set(palette.glassTint);
       this.floorMat.opacity = 0.24;
-      this.floorMat.roughness = 0.02;
+      this.floorMat.roughness = 0.04;
       this.floorMat.clearcoat = 1.0;
-      this.floorMat.clearcoatRoughness = 0.012;
-      this.floorMat.envMapIntensity = 1.9;
+      this.floorMat.clearcoatRoughness = 0.03;
+      this.floorMat.envMapIntensity = 1.6;
       this.contactMat.opacity = 0.62;
       this.shadowFloorMat.opacity = 0.18;
-      this.glassOverlayMat.opacity = palette.isLightBackdrop ? 0.62 : 0.92;
+      // 减弱玻璃边缘/高光叠加层，整体更柔和
+      this.glassOverlayMat.opacity = palette.isLightBackdrop ? 0.42 : 0.6;
       this.glassEdgeMat.color.set(palette.glassEdge);
       this.glassEdgeMat.emissive.set(palette.glassEdge);
       this.glassBevelMat.color.set(palette.glassEdge);
