@@ -1,135 +1,196 @@
 import * as THREE from 'three';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
+import {
+  resolveStudioPalette,
+  resolveStudioPresetFromBackground,
+  createCycloramaTexture,
+  createStudioFloorMaps,
+  createSubFloorTexture,
+  createGlassOverlayTexture,
+  createSmokedGlassBaseTexture,
+  createContactShadowTexture,
+} from './studio/textures.js';
 
-const GROUND_VERT = `
-#include <common>
-#include <fog_pars_vertex>
-uniform float time;
-varying vec2 vUv;
-varying vec3 vPos;
-varying float vFade;
-void main(){
-    vUv = uv;
-    vec3 transformed = vec3(position);
-    vec4 mvPosition = vec4(transformed, 1.0);
-    mvPosition = modelViewMatrix * mvPosition;
-    vec3 transformedNormal = vec3(normal);
-    transformedNormal = normalMatrix * transformedNormal;
-    vec4 worldPosition = modelMatrix * vec4(transformed, 1.0);
-    vPos = worldPosition.xyz;
-    vFade = dot(normalize(transformedNormal), normalize(mvPosition.xyz));
-    gl_Position = projectionMatrix * mvPosition;
-    #include <fog_vertex>
+/**
+ * 影棚背景与地面（1:1 移植自 texiao/src/three/studioScene.ts）
+ * 包含：360° 渐变环形背景墙、镜面玻璃舞台地面、缎面/哑光地面、接触阴影、地面倒影、
+ * PMREM 影棚环境反射以及 texiao 同款影棚灯光/预设。
+ * 仅移植背景与地面，不迁移 texiao 的球衣、控件与特效逻辑。
+ */
+
+// texiao 中用于标定舞台比例的标准球衣高度（模型归一化高度）与下摆离地偏移
+const STUDIO_REFERENCE_HEIGHT = 2.08;
+const STUDIO_HEM_OFFSET = 0.055;
+
+const STUDIO_FLOOR_RADIUS = 3.18;
+const STUDIO_CYCLORAMA_RADIUS = 4.2;
+const STUDIO_APRON_OUTER_RADIUS = 4.28;
+
+/**
+ * texiao 同款软件渲染探测：软件 WebGL 下关闭抗锯齿、阴影与 RectAreaLight 以保证性能与画面一致。
+ */
+function detectSoftwareGl() {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch (e) {
+    return true;
+  }
 }
-`;
 
-const GROUND_FRAG = `
-precision highp float;
-#include <common>
-#include <dithering_pars_fragment>
-#include <fog_pars_fragment>
-uniform vec4 res;
-uniform float opacity;
-uniform vec3 color;
-uniform float groundType;
-uniform float gridScale;
-uniform float time;
-uniform sampler2D map;
-varying vec2 vUv;
-varying vec3 vPos;
-varying float vFade;
-void main() {
-    vec2 sp = gl_FragCoord.xy / res.xy;
-    float shadow = texture2D(map, (vUv - 0.5) * 1.8 + 0.5).a;
-    float dist = length(vUv.xy - 0.5);
-    
-    float grid = 0.0;
-    
-    if (groundType < 0.5) {
-        float s = 1.0;
-        float eps = 0.02;
-        vec2 guv = vPos.xz * s * gridScale;
-        vec2 g = vec2(0.0);
-        guv.x += 0.5 * step(0.5, fract(guv.y));
-        guv = abs(fract(guv) - 0.5);
-        g.x = smoothstep(0.25 - eps, 0.25 + eps, guv.x);
-        guv -= 0.25;
-        guv.y += 0.5 * step(0.5, fract(guv.x));
-        guv = abs(fract(guv) - 0.5);
-        g.y = smoothstep(0.25 - eps, 0.25 + eps, guv.y);
-        grid = smoothstep(0.9, 0.4, g.y * g.x) * 0.3;
-    } else if (groundType < 1.5) {
-        vec2 r = vec2(1.0, 1.7320508);
-        vec2 h = r * 0.5;
-        vec2 p = vPos.xz * 1.5 * gridScale;
-        vec2 a = fract(p / r) * r - h;
-        vec2 b = fract((p - h) / r) * r - h;
-        vec2 hexUv = dot(a, a) < dot(b, b) ? a : b;
-        vec2 coordCell = dot(a, a) < dot(b, b) ? floor(p / r) : floor((p - h) / r);
-        float hexDist = max(abs(hexUv.x), dot(abs(hexUv), vec2(0.5, 0.866025)));
-        float hexEdge = abs(hexDist - 0.42);
-        float hexInside = smoothstep(0.40, 0.38, hexDist);
-        float checkValue = step(0.5, mod(coordCell.x + coordCell.y, 2.0));
-        float baseOutline = smoothstep(0.035, 0.0, hexEdge) * 0.38;
-        float baseFill = hexInside * 0.28 * checkValue;
-        grid = baseOutline + baseFill;
-    } else if (groundType < 2.5) {
-        float scale = 1.6 * gridScale;
-        vec2 p = vPos.xz * scale;
-        float uCoord = p.x - p.y / 1.7320508;
-        float vCoord = p.y * 2.0 / 1.7320508;
-        float iu = floor(uCoord);
-        float iv = floor(vCoord);
-        float fu = fract(uCoord);
-        float fv = fract(vCoord);
-        float triangleSide = step(fu + fv, 1.0);
-        float triId = fract(sin(dot(vec3(iu, iv, triangleSide), vec3(12.9898, 78.233, 45.164))) * 43758.5453);
-        float d1 = abs(fract(vPos.z * scale + 0.5) - 0.5);
-        float d2 = abs(fract((vPos.z * 0.5 + vPos.x * 0.866025) * scale + 0.5) - 0.5);
-        float d3 = abs(fract((vPos.z * 0.5 - vPos.x * 0.866025) * scale + 0.5) - 0.5);
-        float minLineDist = min(min(d1, d2), d3);
-        float faceMask = smoothstep(0.02, 0.05, minLineDist);
-        float fillShade = 0.0;
-        if (triId < 0.25) {
-            fillShade = 0.22;
-        } else if (triId < 0.50) {
-            fillShade = 0.06;
-        } else if (triId < 0.72) {
-            fillShade = -0.15;
-        }
-        float line1 = smoothstep(0.025, 0.0, d1);
-        float line2 = smoothstep(0.025, 0.0, d2);
-        float line3 = smoothstep(0.025, 0.0, d3);
-        float lines = max(max(line1, line2), line3);
-        grid = lines * 0.38 + faceMask * fillShade * 0.26;
-    } else if (groundType < 3.5) {
-        float ringDist = length(vPos.xz) * gridScale;
-        float rings = smoothstep(0.025, 0.0, abs(fract(ringDist * 1.2 + 0.5) - 0.5));
-        float angle = atan(vPos.z, vPos.x);
-        float rays = smoothstep(0.015, 0.0, abs(fract(angle * 12.0 / 6.2831853 + 0.5) - 0.5));
-        grid = max(rings * 0.35, rays * 0.18) * smoothstep(5.0, 0.0, ringDist);
+/**
+ * Generates a high-contrast architectural studio lightbox environment scene for PMREM reflections
+ * so the tempered glass floor, beveled rim edge, and stage accents catch crisp softbox strips.
+ */
+function buildStudioEnvScene() {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color('#1c1f23');
+
+  const panelMat = (color, intensity) =>
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(color).multiplyScalar(intensity),
+      side: THREE.DoubleSide,
+    });
+
+  // Overhead main rectangular softbox diffuser
+  const topBox = new THREE.Mesh(new THREE.PlaneGeometry(14, 6), panelMat(0xffffff, 2.4));
+  topBox.position.set(0, 9.5, 1.5);
+  topBox.rotation.x = Math.PI / 2;
+  envScene.add(topBox);
+
+  // Broad diffused fill panel (avoids harsh double white bar reflections across the glass floor)
+  const backFill = new THREE.Mesh(new THREE.PlaneGeometry(18, 9), panelMat(0xdce6f2, 0.9));
+  backFill.position.set(0, 6.8, -6.5);
+  backFill.lookAt(0, 0.5, 0);
+  envScene.add(backFill);
+
+  // Cool left rim softbox
+  const leftBox = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 10), panelMat(0xcde2ff, 2.2));
+  leftBox.position.set(-10.5, 3.8, -1.5);
+  leftBox.lookAt(0, 1.0, 0);
+  envScene.add(leftBox);
+
+  // Soft horizon ring light band
+  const ring = new THREE.Mesh(
+    new THREE.CylinderGeometry(12, 12, 1.4, 32, 1, true),
+    panelMat(0xaeb6bf, 0.85)
+  );
+  ring.position.y = 0.8;
+  envScene.add(ring);
+
+  // Subtle floor bounce disc
+  const bounce = new THREE.Mesh(new THREE.CircleGeometry(12, 32), panelMat(0x454b52, 0.55));
+  bounce.position.y = -4;
+  bounce.rotation.x = -Math.PI / 2;
+  envScene.add(bounce);
+
+  return envScene;
+}
+
+/**
+ * Builds seamless 360° studio cyclorama cove + vertical wall starting at r=4.2
+ * so the separate planar reflective glass stage sits inside cleanly with zero seam.
+ */
+function buildCycloramaGeometry() {
+  const pts = [];
+  pts.push(new THREE.Vector2(4.2, -0.075));
+  const coveR = 2.8;
+  const coveSteps = 18;
+  for (let i = 1; i <= coveSteps; i++) {
+    const a = (i / coveSteps) * (Math.PI / 2);
+    pts.push(new THREE.Vector2(4.2 + Math.sin(a) * coveR, -0.075 + (1 - Math.cos(a)) * coveR));
+  }
+  pts.push(new THREE.Vector2(7.0, 7.5));
+  pts.push(new THREE.Vector2(7.0, 13.5));
+
+  const geo = new THREE.LatheGeometry(pts, 72);
+  const idx = geo.index;
+  for (let i = 0; i < idx.count; i += 3) {
+    const tmp = idx.getX(i + 1);
+    idx.setX(i + 1, idx.getX(i + 2));
+    idx.setX(i + 2, tmp);
+  }
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i) + 0.075;
+    let t;
+    if (y <= 0.01) {
+      t = 0.16;
+    } else if (y < 2.8) {
+      t = 0.16 + (y / 2.8) * 0.14;
+    } else {
+      t = 0.30 + THREE.MathUtils.clamp((y - 2.8) / 10.7, 0, 1) * 0.70;
     }
-
-    float falloff = smoothstep(6.0, 3.0, length(vPos.xz));
-    vec3 bgColor = color * (groundType > 3.5 ? 0.88 : 0.92);
-    vec3 col = bgColor;
-    vec3 shadowTint = bgColor * bgColor * bgColor * bgColor;
-    col = mix(col, col * shadowTint * 0.8, grid * 0.32);
-    col = mix(col, col * shadowTint * 0.2 - 0.05, shadow);
-    col = mix(col, col * shadowTint * 0.8, smoothstep(0.4, 0.0, dist) * 0.3);
-    falloff *= opacity;
-    gl_FragColor = vec4(col, falloff);
-    #include <colorspace_fragment>
-    #include <fog_fragment>
-    #include <premultiplied_alpha_fragment>
-    #include <dithering_fragment>
+    uv.setY(i, t);
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
-`;
 
-const makeNullTexture = () => {
-  const texture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 0]), 1, 1, THREE.RGBAFormat);
-  texture.needsUpdate = true;
-  return texture;
-};
+/**
+ * texiao 影棚灯光组：半球光 + 主光/补光/轮廓光/反弹光 + 两盏柔光箱。
+ * 舞台场景与服装主场景各建一套，保证两者在同一机位下受光完全一致。
+ */
+function createStudioLightRig(isSoftwareGl, { castShadow = false } = {}) {
+  const hemiLight = new THREE.HemisphereLight(0xdce3ec, 0x5c6064, 0.95);
+
+  const rigGroup = new THREE.Group();
+  rigGroup.name = 'studioLightRig';
+
+  const keyLight = new THREE.DirectionalLight(0xfffaf2, 2.45);
+  keyLight.position.set(2.8, 4.4, 3.6);
+  keyLight.castShadow = castShadow && !isSoftwareGl;
+  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.camera.near = 0.5;
+  keyLight.shadow.camera.far = 16;
+  keyLight.shadow.camera.left = -2.6;
+  keyLight.shadow.camera.right = 2.6;
+  keyLight.shadow.camera.top = 2.8;
+  keyLight.shadow.camera.bottom = -1.2;
+  keyLight.shadow.bias = -0.0005;
+  keyLight.shadow.normalBias = 0.025;
+  rigGroup.add(keyLight);
+  rigGroup.add(keyLight.target);
+
+  const fillLight = new THREE.DirectionalLight(0xcddcf0, 1.15);
+  fillLight.position.set(-3.4, 2.6, 2.1);
+  rigGroup.add(fillLight);
+  rigGroup.add(fillLight.target);
+
+  const rimLight = new THREE.DirectionalLight(0xf1f5f9, 1.95);
+  rimLight.position.set(-1.4, 3.1, -3.5);
+  rigGroup.add(rimLight);
+  rigGroup.add(rimLight.target);
+
+  const bounceLight = new THREE.PointLight(0xe4e8ec, 2.2, 8, 2);
+  bounceLight.position.set(0.4, 0.25, 1.45);
+  rigGroup.add(bounceLight);
+
+  const softboxes = [];
+  if (!isSoftwareGl) {
+    RectAreaLightUniformsLib.init();
+    const frontSoftbox = new THREE.RectAreaLight(0xffffff, 3.2, 3.2, 2.8);
+    frontSoftbox.position.set(1.8, 2.4, 3.4);
+    frontSoftbox.userData.lookTarget = new THREE.Vector3(0, 0.9, 0);
+    rigGroup.add(frontSoftbox);
+
+    const sideStrip = new THREE.RectAreaLight(0xdce6f2, 3.8, 0.9, 3.6);
+    sideStrip.position.set(-2.6, 1.8, -0.8);
+    sideStrip.userData.lookTarget = new THREE.Vector3(0, 1.1, 0);
+    rigGroup.add(sideStrip);
+
+    softboxes.push(frontSoftbox, sideStrip);
+  }
+
+  return { hemiLight, rigGroup, keyLight, fillLight, rimLight, bounceLight, softboxes };
+}
 
 export const setGroundColor = (target, color) => {
   if (!color) {
@@ -166,104 +227,842 @@ export class Ground {
   constructor(world, options = {}) {
     this.world = world;
     this.options = {
-      y: -1,
-      scale: 6.5,
-      opacity: 1,
-      groundType: 0,
-      gridScale: 2.6,
-      followTarget: true,
+      floorType: 'glass',
       ...options,
     };
+    this.floorType = this.options.floorType || 'glass';
     this.elapsedTime = 0;
+
+    this.scale = 0.34;
+    this.floorY = 0;
+    this.center = new THREE.Vector3();
+
     this.targetColor = setGroundColor(new THREE.Color(), world.options.backgroundColor || '#1e1e1e');
     this.currentColor = this.targetColor.clone();
+
+    const initialHex =
+      typeof world.options.backgroundColor === 'string'
+        ? world.options.backgroundColor
+        : `#${this.targetColor.getHexString()}`;
+    this.preset = resolveStudioPresetFromBackground(initialHex);
+    this.palette = resolveStudioPalette(initialHex, this.preset, true);
+    this.toneMappingExposure = 1.12;
+
+    this.reflectionSource = null;
+    this.reflectionPairs = [];
+    this._invStageMatrix = new THREE.Matrix4();
+    this._localMatrix = new THREE.Matrix4();
+    this._shadowMaterials = new Map();
+    this._softboxTargets = [];
+
     this.init();
   }
 
   init() {
+    const world = this.world;
+    const renderer = world.renderer;
+    this.stageScene = world.stageScene || world.scene;
+    const scene = this.stageScene;
+    const mainScene = world.scene || scene;
+    this.mainScene = mainScene;
+    this.useGarmentStudioRig = mainScene !== scene;
+    const maxAniso = renderer?.capabilities?.getMaxAnisotropy?.() || 1;
+    this.isSoftwareGl = detectSoftwareGl();
+
+    if (renderer) {
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.shadowMap.enabled = !this.isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
+
     this.group = new THREE.Group();
-    this.group.name = 'ground';
-    this.nullTexture = makeNullTexture();
-    this.material = new THREE.ShaderMaterial({
-      vertexShader: GROUND_VERT,
-      fragmentShader: GROUND_FRAG,
-      uniforms: {
-        res: { value: new THREE.Vector4(1, 1, 1, 1) },
-        time: { value: 0 },
-        opacity: { value: this.options.opacity },
-        color: { value: this.currentColor.clone() },
-        groundType: { value: this.options.groundType },
-        gridScale: { value: this.options.gridScale },
-        map: { value: this.nullTexture },
-      },
+    this.group.name = 'studioGround';
+
+    this.stageGroup = new THREE.Group();
+    this.stageGroup.name = 'studioStage';
+    this.stageGroup.scale.setScalar(this.scale);
+    this.group.add(this.stageGroup);
+
+    // 分层渲染用：base（背景墙/底板/玻璃沿）/ overlay（半透明地面与接触阴影）
+    // 倒影在主场景（服装通道）中渲染，overlay 再叠加在地面之上，保证倒影与服装明暗一致。
+    this.baseGroup = new THREE.Group();
+    this.baseGroup.name = 'studioStageBase';
+    this.stageGroup.add(this.baseGroup);
+    this.overlayGroup = new THREE.Group();
+    this.overlayGroup.name = 'studioStageOverlay';
+    this.stageGroup.add(this.overlayGroup);
+
+    // ---------------- PMREM Studio Environment (texiao scene.environment parity) ----------------
+    if (renderer) {
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      const envScene = buildStudioEnvScene();
+      this.envTex = pmremGenerator.fromScene(envScene, 0.025).texture;
+      pmremGenerator.dispose();
+      envScene.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.geometry.dispose();
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+          else obj.material.dispose();
+        }
+      });
+      scene.environment = this.envTex;
+      scene.environmentIntensity = 0.95;
+      if (this.useGarmentStudioRig) {
+        mainScene.environment = this.envTex;
+        mainScene.environmentIntensity = 0.95;
+      }
+    } else {
+      this.envTex = null;
+    }
+
+    // ---------------- 360° Studio Cyclorama Backdrop ----------------
+    this.cycloramaTex = createCycloramaTexture(this.palette);
+    this.cycloramaGeo = buildCycloramaGeometry();
+    this.cycloramaMat = new THREE.MeshBasicMaterial({
+      map: this.cycloramaTex,
+      side: THREE.FrontSide,
+      fog: false,
+    });
+    this.cycloramaMesh = new THREE.Mesh(this.cycloramaGeo, this.cycloramaMat);
+    this.cycloramaMesh.renderOrder = -5;
+    this.baseGroup.add(this.cycloramaMesh);
+
+    // Outer studio floor apron surrounding the thick tempered glass stage slab (y = -0.075)
+    this.outerApronGeo = new THREE.RingGeometry(3.15, STUDIO_APRON_OUTER_RADIUS, 96);
+    this.outerApronGeo.rotateX(-Math.PI / 2);
+    this.outerApronMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(this.palette.floorEdge),
+      fog: false,
+    });
+    this.outerApronMesh = new THREE.Mesh(this.outerApronGeo, this.outerApronMat);
+    this.outerApronMesh.position.y = -0.074;
+    this.outerApronMesh.renderOrder = -4;
+    this.baseGroup.add(this.outerApronMesh);
+
+    // Seamless sub-floor backing disc (depthWrite: false so mirrored garment renders cleanly over it)
+    this.subFloorTex = createSubFloorTexture(this.palette);
+    this.smokedBaseTex = createSmokedGlassBaseTexture(this.palette);
+    this.subFloorGeo = new THREE.CircleGeometry(STUDIO_FLOOR_RADIUS, 96);
+    this.subFloorGeo.rotateX(-Math.PI / 2);
+    this.subFloorMat = new THREE.MeshBasicMaterial({
+      map: this.floorType === 'glass' ? this.smokedBaseTex : this.subFloorTex,
+      depthWrite: false,
+      fog: false,
+    });
+    this.subFloorMesh = new THREE.Mesh(this.subFloorGeo, this.subFloorMat);
+    this.subFloorMesh.position.y = -0.002;
+    this.subFloorMesh.renderOrder = -3;
+    this.baseGroup.add(this.subFloorMesh);
+
+    // Full-floor extension ring when switching to seamless Satin or Matte studio modes
+    this.fullSubFloorGeo = new THREE.CircleGeometry(4.26, 96);
+    this.fullSubFloorGeo.rotateX(-Math.PI / 2);
+    this.fullSubFloorMat = new THREE.MeshBasicMaterial({
+      map: this.subFloorTex,
+      depthWrite: false,
+      fog: false,
+    });
+    this.fullSubFloorMesh = new THREE.Mesh(this.fullSubFloorGeo, this.fullSubFloorMat);
+    this.fullSubFloorMesh.position.y = -0.003;
+    this.fullSubFloorMesh.renderOrder = -4;
+    this.fullSubFloorMesh.visible = this.floorType !== 'glass';
+    this.baseGroup.add(this.fullSubFloorMesh);
+
+    // Main optical glass / satin micro-cement / matte studio top surface
+    this.floorMaps = createStudioFloorMaps(maxAniso);
+    this.floorGeo = new THREE.CircleGeometry(STUDIO_FLOOR_RADIUS, 96);
+    this.floorGeo.rotateX(-Math.PI / 2);
+    this.floorMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(this.palette.glassTint),
+      normalMap: this.floorMaps.normalMap,
+      normalScale: new THREE.Vector2(0.05, 0.05),
+      roughness: 0.02,
+      metalness: 0.14,
+      ior: 1.52,
+      reflectivity: 1.0,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.012,
       transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      envMapIntensity: 1.9,
+    });
+    this.floorMesh = new THREE.Mesh(this.floorGeo, this.floorMat);
+    this.floorMesh.position.y = 0.001;
+    this.floorMesh.receiveShadow = true;
+    this.floorMesh.renderOrder = 0;
+    this.overlayGroup.add(this.floorMesh);
+
+    // Dedicated satin/matte seamless floor disc (r=4.26) shown only in satin/matte modes
+    this.seamlessFloorGeo = new THREE.CircleGeometry(4.26, 96);
+    this.seamlessFloorGeo.rotateX(-Math.PI / 2);
+    this.seamlessFloorMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(this.palette.floorCenter),
+      map: this.floorMaps.colorMap,
+      normalMap: this.floorMaps.normalMap,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: this.floorMaps.roughnessMap,
+      roughness: 0.65,
+      metalness: 0.04,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.28,
+      alphaMap: this.floorMaps.alphaMap,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      envMapIntensity: 0.9,
+    });
+    this.seamlessFloorMesh = new THREE.Mesh(this.seamlessFloorGeo, this.seamlessFloorMat);
+    this.seamlessFloorMesh.position.y = 0.001;
+    this.seamlessFloorMesh.receiveShadow = true;
+    this.seamlessFloorMesh.renderOrder = 0;
+    this.seamlessFloorMesh.visible = this.floorType !== 'glass';
+    this.overlayGroup.add(this.seamlessFloorMesh);
+
+    // Optical plate-glass specular overlay (subtle panel seams + edge highlight)
+    this.glassOverlayTex = createGlassOverlayTexture(maxAniso);
+    this.glassOverlayGeo = new THREE.CircleGeometry(STUDIO_FLOOR_RADIUS, 96);
+    this.glassOverlayGeo.rotateX(-Math.PI / 2);
+    this.glassOverlayMat = new THREE.MeshBasicMaterial({
+      map: this.glassOverlayTex,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
+    this.glassOverlayMesh = new THREE.Mesh(this.glassOverlayGeo, this.glassOverlayMat);
+    this.glassOverlayMesh.position.y = 0.0025;
+    this.glassOverlayMesh.renderOrder = 1;
+    this.overlayGroup.add(this.glassOverlayMesh);
 
-    this.geometry = new THREE.PlaneGeometry(2, 2);
-    this.mesh = new THREE.Mesh(this.geometry, this.material);
-    this.mesh.name = 'groundMesh';
-    this.mesh.rotation.x = -Math.PI / 2;
-    this.mesh.scale.set(-this.options.scale, this.options.scale, 1);
-    this.mesh.position.y = this.options.y;
-    this.mesh.renderOrder = -50;
-    this.group.add(this.mesh);
-    this.world.scene.add(this.group);
+    // Thick beveled tempered glass stage rim
+    this.glassEdgeGeo = new THREE.CylinderGeometry(STUDIO_FLOOR_RADIUS, 3.20, 0.075, 96, 1, true);
+    this.glassEdgeMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(this.palette.glassEdge),
+      emissive: new THREE.Color(this.palette.glassEdge),
+      emissiveIntensity: 0.32,
+      roughness: 0.08,
+      metalness: 0.25,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+    });
+    this.glassEdgeMesh = new THREE.Mesh(this.glassEdgeGeo, this.glassEdgeMat);
+    this.glassEdgeMesh.position.y = -0.0375;
+    this.glassEdgeMesh.renderOrder = 0;
+    this.baseGroup.add(this.glassEdgeMesh);
+
+    // Chamfered top glass bevel lip ring catching crisp studio specular highlights
+    this.glassBevelGeo = new THREE.TorusGeometry(STUDIO_FLOOR_RADIUS, 0.011, 16, 128);
+    this.glassBevelGeo.rotateX(Math.PI / 2);
+    this.glassBevelMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(this.palette.glassEdge),
+      emissive: new THREE.Color(this.palette.glassEdge),
+      emissiveIntensity: 0.55,
+      roughness: 0.05,
+      metalness: 0.35,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+    });
+    this.glassBevelMesh = new THREE.Mesh(this.glassBevelGeo, this.glassBevelMat);
+    this.glassBevelMesh.position.y = 0.001;
+    this.glassBevelMesh.renderOrder = 1;
+    this.baseGroup.add(this.glassBevelMesh);
+
+    // Shadow-receiving transparent surface directly atop the glass stage
+    this.shadowFloorGeo = new THREE.CircleGeometry(3.16, 72);
+    this.shadowFloorGeo.rotateX(-Math.PI / 2);
+    this.shadowFloorMat = new THREE.ShadowMaterial({ opacity: 0.20 });
+    this.shadowFloorMesh = new THREE.Mesh(this.shadowFloorGeo, this.shadowFloorMat);
+    this.shadowFloorMesh.position.y = 0.003;
+    this.shadowFloorMesh.receiveShadow = true;
+    this.shadowFloorMesh.renderOrder = 1;
+    this.overlayGroup.add(this.shadowFloorMesh);
+
+    // Soft grounded contact shadow ellipse right underneath the garment hem
+    this.contactTex = createContactShadowTexture();
+    this.contactGeo = new THREE.PlaneGeometry(1.78, 1.05);
+    this.contactGeo.rotateX(-Math.PI / 2);
+    this.contactMat = new THREE.MeshBasicMaterial({
+      map: this.contactTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.65,
+    });
+    this.contactMesh = new THREE.Mesh(this.contactGeo, this.contactMat);
+    this.contactMesh.position.set(0.02, 0.004, 0.01);
+    this.contactMesh.renderOrder = 1;
+    this.overlayGroup.add(this.contactMesh);
+
+    // Invisible shadow-caster proxies so the stage receives the garment's real cast shadow (texiao parity)
+    this.shadowProxyGroup = new THREE.Group();
+    this.shadowProxyGroup.name = 'studio_shadow_casters';
+    this.stageGroup.add(this.shadowProxyGroup);
+
+    // Live mirrored reflection of the current garment on the glass stage (mirrored around y=0.01 like texiao).
+    // 倒影挂在服装主场景根节点下，使用与服装相同的灯光/色调映射渲染，再由地面 overlay 叠加玻璃质感。
+    this.reflectionGroup = new THREE.Group();
+    this.reflectionGroup.name = 'jersey_floor_reflection';
+    this.reflectionGroup.matrixAutoUpdate = false;
+    this._mirrorLocal = new THREE.Matrix4()
+      .makeTranslation(0, 0.01, 0)
+      .multiply(new THREE.Matrix4().makeScale(1, -1, 1));
+    mainScene.add(this.reflectionGroup);
+
+    scene.add(this.group);
+    this.updateReflectionTransform();
+
+    // ---------------- Studio Lighting Rig (texiao parity) ----------------
+    this.lightRigs = [];
+    const stageRig = createStudioLightRig(this.isSoftwareGl, { castShadow: true });
+    this.hemiLight = stageRig.hemiLight;
+    this.rigGroup = stageRig.rigGroup;
+    this.keyLight = stageRig.keyLight;
+    this.fillLight = stageRig.fillLight;
+    this.rimLight = stageRig.rimLight;
+    this.bounceLight = stageRig.bounceLight;
+    this.softboxes = stageRig.softboxes;
+    scene.add(this.hemiLight);
+    scene.add(this.rigGroup);
+    this.lightRigs.push(stageRig);
+
+    // 服装主场景使用同一套 texiao 灯光，解决此前服装沿用旧灯光 + NoToneMapping 导致的色调偏暗/偏饱和
+    // 临时按用户反馈关闭（感觉过曝），服装先改回只用旧版灯光；如需恢复，把下面条件改回 this.useGarmentStudioRig
+    this.garmentRig = null;
+    if (false && this.useGarmentStudioRig) {
+      const garmentRig = createStudioLightRig(this.isSoftwareGl, { castShadow: false });
+      garmentRig.rigGroup.name = 'garmentStudioLightRig';
+      mainScene.add(garmentRig.hemiLight);
+      mainScene.add(garmentRig.rigGroup);
+      this.garmentRig = garmentRig;
+      this.lightRigs.push(garmentRig);
+    }
+
+    this.applyStudioPreset(this.preset, this.palette);
+    this.applyFloorType(this.floorType);
+    this.aimSoftboxes();
     this.resize();
   }
 
+  /**
+   * 将柔光箱朝向舞台局部坐标目标点（随舞台缩放/位移同步）
+   */
+  aimSoftboxes() {
+    if (!this.lightRigs || this.lightRigs.length === 0) return;
+    for (const rig of this.lightRigs) {
+      if (!rig.softboxes || rig.softboxes.length === 0 || !rig.rigGroup) continue;
+      rig.rigGroup.updateMatrixWorld(true);
+      for (const box of rig.softboxes) {
+        const localTarget = box.userData.lookTarget;
+        if (!localTarget) continue;
+        const worldTarget = rig.rigGroup.localToWorld(localTarget.clone());
+        box.lookAt(worldTarget);
+      }
+    }
+  }
+
+  /**
+   * 让影棚舞台自动贴合当前模型：
+   * 与 texiao 一致，模型下摆位于舞台局部 y=0.055，地面在 y=0，按模型高度缩放整个舞台与灯光。
+   */
+  fitToModel(modelGroup) {
+    if (!modelGroup) return;
+    modelGroup.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(modelGroup);
+    if (box.isEmpty()) return;
+
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const height = Math.max(size.y, 0.01);
+    const scale = height / STUDIO_REFERENCE_HEIGHT;
+
+    this.scale = scale;
+    this.floorY = box.min.y - STUDIO_HEM_OFFSET * scale;
+    this.center.copy(center);
+
+    this.stageGroup.scale.setScalar(scale);
+    this.stageGroup.position.set(center.x, this.floorY, center.z);
+    this.stageGroup.updateMatrixWorld(true);
+    this.updateReflectionTransform();
+
+    if (this.lightRigs && this.lightRigs.length > 0) {
+      for (const rig of this.lightRigs) {
+        if (!rig.rigGroup) continue;
+        rig.rigGroup.scale.setScalar(scale);
+        rig.rigGroup.position.set(center.x, this.floorY, center.z);
+        rig.rigGroup.updateMatrixWorld(true);
+
+        if (rig.keyLight?.shadow?.camera) {
+          const cam = rig.keyLight.shadow.camera;
+          cam.left = -2.6 * scale;
+          cam.right = 2.6 * scale;
+          cam.top = 2.8 * scale;
+          cam.bottom = -1.2 * scale;
+          cam.near = 0.5 * scale;
+          cam.far = 16 * scale;
+          cam.updateProjectionMatrix();
+          rig.keyLight.shadow.normalBias = 0.025 * scale;
+        }
+      }
+      this.aimSoftboxes();
+    }
+
+    // texiao 中接触阴影固定尺寸（随舞台缩放），不随模型包围盒拉伸
+    this.contactMesh.scale.set(1, 1, 1);
+
+    if (this.stageScene?.fog) {
+      this.stageScene.fog.near = 10 * scale;
+      this.stageScene.fog.far = 26 * scale;
+    }
+    if (this.mainScene?.fog) {
+      this.mainScene.fog.near = 10 * scale;
+      this.mainScene.fog.far = 26 * scale;
+    }
+
+    // Refresh floor reflection clones and shadow casters from the loaded garment meshes
+    this.setReflectionSource(modelGroup);
+  }
+
+  /**
+   * 让倒影组的世界矩阵与舞台镜像面保持一致（等价于 texiao 在舞台原点上方 y=0.01 处的镜像）。
+   */
+  updateReflectionTransform() {
+    if (!this.reflectionGroup || !this.stageGroup) return;
+    this.stageGroup.updateMatrixWorld(true);
+    this.reflectionGroup.matrix
+      .copy(this.stageGroup.matrixWorld)
+      .multiply(this._mirrorLocal);
+    this.reflectionGroup.matrixWorldNeedsUpdate = true;
+  }
+
+  /**
+   * 分层渲染开关：base = 背景墙/底台/玻璃沿；overlay = 半透明地面与接触阴影。
+   */
+  setRenderLayer(layer = 'all') {
+    const showBase = layer === 'all' || layer === 'base';
+    const showOverlay = layer === 'all' || layer === 'overlay';
+    if (this.baseGroup) this.baseGroup.visible = showBase;
+    if (this.overlayGroup) this.overlayGroup.visible = showOverlay;
+  }
+
+  getEffectiveLocalMatrix(src, target) {
+    this.stageGroup.updateMatrixWorld(true);
+    this._invStageMatrix.copy(this.stageGroup.matrixWorld).invert();
+    return target.multiplyMatrices(this._invStageMatrix, src.matrixWorld);
+  }
+
+  setReflectionSource(source) {
+    this.reflectionSource = source;
+    this.reflectionGroup.clear();
+    this.shadowProxyGroup.clear();
+    this.reflectionPairs = [];
+    if (!source) return;
+
+    source.updateMatrixWorld(true);
+    this.stageGroup.updateMatrixWorld(true);
+    this._invStageMatrix.copy(this.stageGroup.matrixWorld).invert();
+
+    source.traverse((obj) => {
+      if (!obj.isMesh) return;
+      const clone = new THREE.Mesh(obj.geometry, obj.material);
+      clone.castShadow = false;
+      clone.receiveShadow = false;
+      clone.frustumCulled = obj.frustumCulled;
+      clone.renderOrder = -2;
+
+      const local = this._localMatrix.multiplyMatrices(this._invStageMatrix, obj.matrixWorld);
+      local.decompose(clone.position, clone.quaternion, clone.scale);
+      clone.visible = obj.visible;
+
+      this.reflectionGroup.add(clone);
+
+      let shadowProxy = null;
+      if (!this.isSoftwareGl && obj.material) {
+        const srcMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        let proxyMat = this._shadowMaterials.get(srcMat.uuid);
+        if (!proxyMat) {
+          proxyMat = new THREE.MeshBasicMaterial({
+            colorWrite: false,
+            depthWrite: false,
+            depthTest: false,
+            side: srcMat.side ?? THREE.FrontSide,
+          });
+          this._shadowMaterials.set(srcMat.uuid, proxyMat);
+        }
+        shadowProxy = new THREE.Mesh(obj.geometry, proxyMat);
+        shadowProxy.castShadow = true;
+        shadowProxy.receiveShadow = false;
+        shadowProxy.frustumCulled = obj.frustumCulled;
+        shadowProxy.position.copy(clone.position);
+        shadowProxy.quaternion.copy(clone.quaternion);
+        shadowProxy.scale.copy(clone.scale);
+        shadowProxy.visible = clone.visible;
+        this.shadowProxyGroup.add(shadowProxy);
+      }
+
+      this.reflectionPairs.push({ src: obj, clone, shadowProxy });
+    });
+  }
+
+  isSourceVisible(src) {
+    let node = src;
+    const root = this.reflectionSource;
+    while (node) {
+      if (!node.visible) return false;
+      if (node === root) break;
+      node = node.parent;
+    }
+    return true;
+  }
+
+  syncReflection() {
+    if (!this.reflectionSource || this.reflectionPairs.length === 0) return;
+    this.reflectionSource.updateMatrixWorld(true);
+    this.stageGroup.updateMatrixWorld(true);
+    this.updateReflectionTransform();
+    this._invStageMatrix.copy(this.stageGroup.matrixWorld).invert();
+
+    for (let i = 0; i < this.reflectionPairs.length; i++) {
+      const { src, clone, shadowProxy } = this.reflectionPairs[i];
+      const visible = this.isSourceVisible(src);
+      clone.visible = visible;
+      if (clone.material !== src.material) {
+        clone.material = src.material;
+      }
+      const local = this._localMatrix.multiplyMatrices(this._invStageMatrix, src.matrixWorld);
+      local.decompose(clone.position, clone.quaternion, clone.scale);
+      if (shadowProxy) {
+        shadowProxy.visible = visible;
+        shadowProxy.position.copy(clone.position);
+        shadowProxy.quaternion.copy(clone.quaternion);
+        shadowProxy.scale.copy(clone.scale);
+      }
+    }
+  }
+
+  applyFloorType(floorType) {
+    if (!this.floorMat) return;
+    this.floorType = floorType;
+    const isGlass = floorType === 'glass';
+    const isSatin = floorType === 'satin';
+    const palette = this.palette;
+
+    this.reflectionGroup.visible = floorType !== 'matte';
+    this.glassEdgeMesh.visible = isGlass;
+    this.glassBevelMesh.visible = isGlass;
+    this.glassOverlayMesh.visible = isGlass;
+    this.floorMesh.visible = isGlass;
+    this.outerApronMesh.visible = isGlass;
+    this.fullSubFloorMesh.visible = !isGlass;
+    this.seamlessFloorMesh.visible = !isGlass;
+
+    this.subFloorMat.map = isGlass ? this.smokedBaseTex : this.subFloorTex;
+    this.subFloorMat.needsUpdate = true;
+
+    if (isGlass) {
+      this.floorMat.color.set(palette.glassTint);
+      this.floorMat.opacity = 0.24;
+      this.floorMat.roughness = 0.02;
+      this.floorMat.clearcoat = 1.0;
+      this.floorMat.clearcoatRoughness = 0.012;
+      this.floorMat.envMapIntensity = 1.9;
+      this.contactMat.opacity = 0.62;
+      this.shadowFloorMat.opacity = 0.18;
+      this.glassOverlayMat.opacity = palette.isLightBackdrop ? 0.62 : 0.92;
+      this.glassEdgeMat.color.set(palette.glassEdge);
+      this.glassEdgeMat.emissive.set(palette.glassEdge);
+      this.glassBevelMat.color.set(palette.glassEdge);
+      this.glassBevelMat.emissive.set(palette.glassEdge);
+    } else if (isSatin) {
+      this.seamlessFloorMat.color.set(palette.floorCenter);
+      this.seamlessFloorMat.opacity = 0.80;
+      this.seamlessFloorMat.roughness = 0.54;
+      this.seamlessFloorMat.normalScale.set(0.68, 0.68);
+      this.seamlessFloorMat.clearcoat = 0.42;
+      this.seamlessFloorMat.clearcoatRoughness = 0.24;
+      this.seamlessFloorMat.envMapIntensity = 0.95;
+      this.contactMat.opacity = 0.86;
+      this.shadowFloorMat.opacity = 0.26;
+    } else {
+      this.seamlessFloorMat.color.set(palette.floorCenter);
+      this.seamlessFloorMat.opacity = 0.98;
+      this.seamlessFloorMat.roughness = 1.0;
+      this.seamlessFloorMat.normalScale.set(0.85, 0.85);
+      this.seamlessFloorMat.clearcoat = 0.06;
+      this.seamlessFloorMat.clearcoatRoughness = 0.65;
+      this.seamlessFloorMat.envMapIntensity = 0.55;
+      this.contactMat.opacity = 0.94;
+      this.shadowFloorMat.opacity = 0.30;
+    }
+    this.floorMat.needsUpdate = true;
+    this.seamlessFloorMat.needsUpdate = true;
+  }
+
+  /**
+   * texiao applyStudioPreset 1:1 移植：背景/雾/半球光/反弹光/舞台外沿/曝光/环境强度/柔光箱
+   */
+  applyStudioPreset(preset, palette) {
+    this.preset = preset;
+    this.palette = palette;
+    const scene = this.stageScene || this.world.scene;
+    const near = 10 * this.scale;
+    const far = 26 * this.scale;
+
+    if (scene) {
+      if (scene.background && scene.background.isColor) {
+        scene.background.set(palette.bg);
+      } else {
+        scene.background = new THREE.Color(palette.bg);
+      }
+      if (scene.fog) {
+        scene.fog.color.set(palette.fog);
+        scene.fog.near = near;
+        scene.fog.far = far;
+      } else {
+        scene.fog = new THREE.Fog(palette.fog, near, far);
+      }
+    }
+
+    // 服装主场景与舞台共用雾色/环境强度（不设置 background，避免二次渲染清屏）
+    if (this.useGarmentStudioRig && this.mainScene) {
+      if (this.mainScene.fog) {
+        this.mainScene.fog.color.set(palette.fog);
+        this.mainScene.fog.near = near;
+        this.mainScene.fog.far = far;
+      } else {
+        this.mainScene.fog = new THREE.Fog(palette.fog, near, far);
+      }
+    }
+
+    if (this.outerApronMat) {
+      this.outerApronMat.color.set(palette.floorEdge);
+    }
+
+    let exposure = 1.12;
+    let hemiIntensity = 0.95;
+    let keyIntensity = 2.45;
+    let fillIntensity = 1.15;
+    let rimIntensity = 1.95;
+    let bounceIntensity = 2.2;
+    let envIntensity = 0.95;
+    let frontSoftbox = 3.2;
+    let sideStrip = 3.8;
+
+    if (preset === 'reference') {
+      exposure = 1.12;
+    } else if (preset === 'dramatic') {
+      hemiIntensity = 0.58;
+      keyIntensity = 2.9;
+      fillIntensity = 0.50;
+      rimIntensity = 2.6;
+      bounceIntensity = 1.0;
+      exposure = 1.06;
+      envIntensity = 0.72;
+      frontSoftbox = 3.8;
+      sideStrip = 4.4;
+    } else {
+      hemiIntensity = 1.45;
+      keyIntensity = 2.05;
+      fillIntensity = 1.35;
+      rimIntensity = 1.3;
+      bounceIntensity = 1.6;
+      exposure = 1.06;
+      envIntensity = 1.05;
+      frontSoftbox = 2.0;
+    }
+
+    if (this.lightRigs && this.lightRigs.length > 0) {
+      for (const rig of this.lightRigs) {
+        rig.hemiLight.color.set(palette.hemiSky);
+        rig.hemiLight.groundColor.set(palette.hemiGround);
+        rig.hemiLight.intensity = hemiIntensity;
+        rig.keyLight.intensity = keyIntensity;
+        rig.fillLight.intensity = fillIntensity;
+        rig.rimLight.intensity = rimIntensity;
+        rig.bounceLight.color.set(palette.floorCenter);
+        rig.bounceLight.intensity = bounceIntensity;
+        if (rig.softboxes && rig.softboxes.length === 2) {
+          rig.softboxes[0].intensity = frontSoftbox;
+          rig.softboxes[1].intensity = sideStrip;
+        }
+      }
+    }
+
+    if (this.stageScene) this.stageScene.environmentIntensity = envIntensity;
+    if (this.useGarmentStudioRig && this.mainScene) {
+      this.mainScene.environmentIntensity = envIntensity;
+    }
+
+    this.toneMappingExposure = exposure;
+    if (this.world.renderer) {
+      this.world.renderer.toneMappingExposure = exposure;
+    }
+  }
+
+  applyPalette(palette, regenerateTextures = true) {
+    this.palette = palette;
+
+    if (regenerateTextures) {
+      const oldCyc = this.cycloramaTex;
+      this.cycloramaTex = createCycloramaTexture(palette);
+      this.cycloramaMat.map = this.cycloramaTex;
+      this.cycloramaMat.needsUpdate = true;
+      oldCyc?.dispose();
+
+      const oldSub = this.subFloorTex;
+      this.subFloorTex = createSubFloorTexture(palette);
+      this.fullSubFloorMat.map = this.subFloorTex;
+      this.fullSubFloorMat.needsUpdate = true;
+      oldSub?.dispose();
+
+      const oldSmoked = this.smokedBaseTex;
+      this.smokedBaseTex = createSmokedGlassBaseTexture(palette);
+      oldSmoked?.dispose();
+    }
+
+    this.applyStudioPreset(this.preset, palette);
+    this.applyFloorType(this.floorType);
+  }
+
   setTargetColor(color) {
-    setGroundColor(this.targetColor, color || '#1e1e1e');
+    const target = setGroundColor(new THREE.Color(), color || '#1e1e1e');
+    this.targetColor.copy(target);
+    this.currentColor.copy(target);
+    const hex = typeof color === 'string' ? color : `#${target.getHexString()}`;
+    this.preset = resolveStudioPresetFromBackground(hex);
+    this.palette = resolveStudioPalette(hex, this.preset, true);
+    this.applyPalette(this.palette, true);
   }
 
   setGroundType(type) {
-    if (this.material) {
-      this.material.uniforms.groundType.value = type;
+    if (typeof type === 'string' && ['glass', 'satin', 'matte'].includes(type)) {
+      this.applyFloorType(type);
     }
   }
 
-  setGridScale(scale) {
-    if (this.material) {
-      this.material.uniforms.gridScale.value = Math.max(0.1, scale);
-    }
+  setFloorType(type) {
+    this.applyFloorType(type);
+  }
+
+  setGridScale() {
+    // 旧版网格地面参数，新影棚地面无需处理
   }
 
   resize() {
-    if (!this.material || !this.world.renderer) return;
-    const pixelRatio = this.world.renderer.getPixelRatio();
-    this.material.uniforms.res.value.set(
-      Math.max(1, this.world.width),
-      Math.max(1, this.world.height),
-      this.world.width / Math.max(1, this.world.height),
-      1 / Math.max(1, pixelRatio)
-    );
+    // 影棚背景与地面使用固定几何体与 Canvas 贴图，无需按分辨率更新 uniform
   }
 
   update(delta = 0) {
-    if (!this.material) return;
     this.elapsedTime += delta;
-    this.currentColor.lerp(this.targetColor, 0.1);
-    this.material.uniforms.color.value.copy(this.currentColor);
-    this.material.uniforms.time.value = this.elapsedTime;
-
-    if (this.options.followTarget && this.world.controls) {
-      const target = this.world.controls.target;
-      this.mesh.position.x = target.x;
-      this.mesh.position.z = target.z;
-    }
+    this.syncReflection();
   }
 
   dispose() {
-    if (this.group && this.world.scene) {
-      this.world.scene.remove(this.group);
+    const scene = this.stageScene;
+    if (this.group && scene) {
+      scene.remove(this.group);
     }
-    this.geometry?.dispose();
-    this.material?.dispose();
-    this.nullTexture?.dispose();
+    if (this.hemiLight && scene) {
+      scene.remove(this.hemiLight);
+    }
+    if (this.rigGroup && scene) {
+      scene.remove(this.rigGroup);
+    }
+    if (scene) {
+      if (this.envTex && scene.environment === this.envTex) {
+        scene.environment = null;
+      }
+      if (scene.background && scene.background.isColor) {
+        scene.background = null;
+      }
+      scene.fog = null;
+    }
+
+    const mainScene = this.world?.scene;
+    if (this.reflectionGroup && mainScene) {
+      mainScene.remove(this.reflectionGroup);
+    }
+    if (this.useGarmentStudioRig && mainScene) {
+      if (this.garmentRig) {
+        mainScene.remove(this.garmentRig.hemiLight);
+        mainScene.remove(this.garmentRig.rigGroup);
+      }
+      if (this.envTex && mainScene.environment === this.envTex) {
+        mainScene.environment = null;
+      }
+      mainScene.fog = null;
+    }
+    this.reflectionGroup?.clear();
+    this.shadowProxyGroup?.clear();
+    this.reflectionPairs = [];
+    this.reflectionSource = null;
+
+    // 仅释放舞台自有资源，避免重复释放倒影/阴影代理共享的服装几何体与材质
+    if (this.stageGroup) {
+      this.stageGroup.traverse((obj) => {
+        if (!obj.isMesh) return;
+        if (obj === this.contactMesh) {
+          obj.geometry?.dispose();
+          obj.material?.dispose();
+          return;
+        }
+        if (this.reflectionGroup && this.isDescendant(obj, this.reflectionGroup)) return;
+        if (this.shadowProxyGroup && this.isDescendant(obj, this.shadowProxyGroup)) return;
+        obj.geometry?.dispose();
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+        else obj.material?.dispose();
+      });
+    }
+    this._shadowMaterials.forEach((m) => m.dispose());
+    this._shadowMaterials.clear();
+
+    this.floorMaps?.dispose();
+    this.cycloramaTex?.dispose();
+    this.subFloorTex?.dispose();
+    this.smokedBaseTex?.dispose();
+    this.glassOverlayTex?.dispose();
+    this.contactTex?.dispose();
+    this.envTex?.dispose();
+
     this.group = null;
-    this.mesh = null;
-    this.geometry = null;
-    this.material = null;
-    this.nullTexture = null;
+    this.stageGroup = null;
+    this.baseGroup = null;
+    this.overlayGroup = null;
+    this.rigGroup = null;
+    this.hemiLight = null;
+    this.keyLight = null;
+    this.fillLight = null;
+    this.rimLight = null;
+    this.bounceLight = null;
+    this.softboxes = null;
+    this.lightRigs = null;
+    this.garmentRig = null;
+    this.mainScene = null;
+    this.reflectionGroup = null;
+    this.shadowProxyGroup = null;
+    this.cycloramaMesh = null;
+    this.floorMesh = null;
+    this.seamlessFloorMesh = null;
+    this.glassOverlayMesh = null;
+    this.glassEdgeMesh = null;
+    this.glassBevelMesh = null;
+    this.outerApronMesh = null;
+    this.subFloorMesh = null;
+    this.fullSubFloorMesh = null;
+    this.shadowFloorMesh = null;
+    this.contactMesh = null;
+    this.contactGeo = null;
+    this.contactMat = null;
+  }
+
+  isDescendant(obj, ancestor) {
+    let node = obj;
+    while (node) {
+      if (node === ancestor) return true;
+      node = node.parent;
+    }
+    return false;
   }
 }

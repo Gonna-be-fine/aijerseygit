@@ -80,6 +80,8 @@ export class World extends EventDispatch {
     });
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(this.width, this.height);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.NoToneMapping;
     if (!this.glDom) {
       document.body.appendChild(this.renderer.domElement);
       this.renderer.domElement.style.position = 'absolute';
@@ -92,12 +94,14 @@ export class World extends EventDispatch {
     // 颜色矫正
     // this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 
-    // scene
+    // scene（主场景仅渲染服装与旧版灯光；影棚背景/地面在独立 stageScene 中按 texiao 管线渲染）
     this.scene = new THREE.Scene();
+    this.stageScene = new THREE.Scene();
 
     // camera
+    // 与 texiao 对齐：原始镜头为 32° 长焦/产品摄影视角，距离由 updateCameraAndControls 按 fov 自动重新计算
     this.camera = new THREE.PerspectiveCamera(
-      75,
+      32,
       this.width / this.height,
       0.01,
       1000
@@ -118,6 +122,13 @@ export class World extends EventDispatch {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.minDistance = 0.01;
     this.controls.maxDistance = 100;
+    // 学 texiao：限制俯仰角，避免转到地面以下或正上方俯视把影棚背景穿帮；禁用平移、开启阻尼让旋转更顺滑
+    this.controls.maxPolarAngle = Math.PI * 0.492;
+    this.controls.minPolarAngle = 0.16;
+    this.controls.enablePan = false;
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.06;
+    this.controls.autoRotate = false;
 
     this.ground = new Ground(this, this.options.ground);
 
@@ -163,6 +174,9 @@ export class World extends EventDispatch {
     // this.scene.add(lights);
     const objectLoader = new THREE.ObjectLoader();
     const o = objectLoader.parse(light || Lights);
+    this.legacyLights = o;
+    // 临时按用户反馈改回旧版灯光（新 texiao 灯光组感觉过曝），服装不再隐藏旧灯光
+    // 如需恢复 texiao 灯光组，把下面这行取消注释： if (this.ground?.useGarmentStudioRig) { o.visible = false; }
     this.scene.add(o);
     // // 添加lightHelper
     // o.traverse(v => {
@@ -290,15 +304,64 @@ export class World extends EventDispatch {
       }
 
       // this.decalManager.render();
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
     };
     animate();
+  }
+
+  /**
+   * 三段式渲染（1:1 还原 texiao 的渲染顺序，服装与舞台统一使用 texiao 灯光/环境/色调映射）：
+   * 1) 影棚底景（背景墙 + 底台 + 玻璃沿）：texiao 同款 ACES 色调映射/曝光与影棚灯光；
+   * 2) 服装主场景（服装 + 地面倒影）：同一套 texiao 灯光 + PMREM 环境 + ACES 曝光，倒影与服装同明暗；
+   * 3) 影棚地面 overlay（半透明玻璃/缎面/哑光地面 + 接触阴影）：叠加在倒影之上，并接收阴影。
+   */
+  renderFrame() {
+    const renderer = this.renderer;
+    if (!renderer || !this.scene || !this.camera) return;
+    const prevAutoClear = renderer.autoClear;
+    const ground = this.ground;
+
+    if (this.stageScene && ground && ground.baseGroup) {
+      const stageBackground = this.stageScene.background;
+
+      // Pass 1: 背景与舞台底景
+      renderer.autoClear = true;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = ground.toneMappingExposure ?? 1.12;
+      ground.setRenderLayer('base');
+      renderer.render(this.stageScene, this.camera);
+
+      // Pass 2: 服装 + 倒影 —— 临时改回旧版灯光 + NoToneMapping（反馈新灯光过曝），只保留背景/地面走 ACES
+      this.stageScene.background = null;
+      renderer.autoClear = false;
+      renderer.toneMapping = THREE.NoToneMapping;
+      renderer.toneMappingExposure = 1;
+      renderer.render(this.scene, this.camera);
+
+      // Pass 3: 地面透明层覆盖在倒影之上
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = ground.toneMappingExposure ?? 1.12;
+      ground.setRenderLayer('overlay');
+      renderer.render(this.stageScene, this.camera);
+
+      ground.setRenderLayer('all');
+      this.stageScene.background = stageBackground;
+    } else {
+      renderer.autoClear = true;
+      renderer.toneMapping = THREE.NoToneMapping;
+      renderer.toneMappingExposure = 1;
+      renderer.render(this.scene, this.camera);
+    }
+
+    renderer.autoClear = prevAutoClear;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.toneMappingExposure = 1;
   }
 
   setRenderingEnabled(enabled) {
     this.isRenderingEnabled = enabled;
     if (enabled && this.renderer && this.scene && this.camera) {
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
     }
   }
 
@@ -384,6 +447,7 @@ export class World extends EventDispatch {
         index++;
         if (index >= modelList.length) {
           dracoLoader.dispose();
+          this.ground?.fitToModel(this.modelGroup);
           this.updateNormalMap(this.activeNormalOptions || this.defaultNormalOptions);
           if (this.enableNormalDevTool && !this.normalDevTool && this.glDom) {
             this.normalDevTool = initNormalDevTool({
@@ -815,7 +879,7 @@ export class World extends EventDispatch {
 
   renderOnce() {
     if (this.renderer && this.scene && this.camera) {
-      this.renderer.render(this.scene, this.camera);
+      this.renderFrame();
     }
   }
 
@@ -825,12 +889,14 @@ export class World extends EventDispatch {
       this.resource.jersey.model.visible = true;
       // Frame the clothes only; the ground is outside of modelGroup.
       this.updateCameraAndControls(this.modelGroup, side);
+      this.ground?.fitToModel(this.modelGroup);
     } else {
       for (let key in this.resource) {
         this.resource[key].model.visible = false;
       }
       this.resource[type].model.visible = true;
       this.updateCameraAndControls(this.resource[type].model, side);
+      this.ground?.fitToModel(this.resource[type].model);
     }
   }
 
@@ -878,7 +944,7 @@ export class World extends EventDispatch {
 
   get3DModelSnapshot() {
     if (!this.renderer || !this.scene || !this.camera) return null;
-    this.renderer.render(this.scene, this.camera);
+    this.renderFrame();
     try {
       return this.renderer.domElement.toDataURL('image/png');
     } catch (e) {
@@ -946,6 +1012,14 @@ export class World extends EventDispatch {
     }
 
     // 清空场景
+    // 清理影棚场景
+    if (this.stageScene) {
+      while (this.stageScene.children.length > 0) {
+        this.stageScene.remove(this.stageScene.children[0]);
+      }
+      this.stageScene = null;
+    }
+
     if (this.scene) {
       while (this.scene.children.length > 0) {
         this.scene.remove(this.scene.children[0]);
