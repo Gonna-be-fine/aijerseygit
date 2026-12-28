@@ -654,10 +654,14 @@ export class World extends EventDispatch {
       return fxKey + '|' + (this.name || 'mat') + '_' + (this.normalMap ? 'hasNorm' : 'noNorm') + '_dbg' + mode;
     };
 
-    material.onBeforeCompile = (m) => {
+    const world = this;
+    material.onBeforeCompile = function (m) {
       // 先跑 AI 特效那份着色器注入（稳定引用，不会被重复叠加执行），再在它处理过的结果上
-      // 继续走这个方法本来的贴图/UV 逻辑
-      fxOnBeforeCompile?.call(material, m);
+      // 继续走这个方法本来的贴图/UV 逻辑。
+      // 用普通函数而不是箭头函数：倒影克隆材质会复用这个 hook，此时 this 指向克隆材质，
+      // 保证 shaderUniforms 挂在各自材质上，不会互相覆盖。
+      const activeMat = this;
+      fxOnBeforeCompile?.call(activeMat, m);
       m.defines = m.defines || {};
       if (mesh.geometry.attributes.uvUnifiedEditor && editorTexture) {
         m.defines.USE_UNIFIED_EDITOR_UV = '';
@@ -678,10 +682,10 @@ export class World extends EventDispatch {
       m.uniforms.uvUnifiedTransform = { value: new THREE.Matrix3() };
       m.uniforms.uvUnifiedEditorTransform = { value: new THREE.Matrix3() };
       m.uniforms.uDebugNormalMode = {
-        value: this.activeNormalOptions?.debugNormalMode !== undefined ? this.activeNormalOptions.debugNormalMode : 0,
+        value: world.activeNormalOptions?.debugNormalMode !== undefined ? world.activeNormalOptions.debugNormalMode : 0,
       };
 
-      material.userData.shaderUniforms = m.uniforms;
+      activeMat.userData.shaderUniforms = m.uniforms;
 
       m.fragmentShader = m.fragmentShader.replace(
         '#include <common>',
@@ -792,7 +796,7 @@ export class World extends EventDispatch {
           #endif
         `
       );
-      material.uniforms = m.uniforms;
+      activeMat.uniforms = m.uniforms;
     };
     material.needsUpdate = true;
   }

@@ -6,26 +6,27 @@ import {
   createCycloramaTexture,
   createStudioFloorMaps,
   createSubFloorTexture,
-  createGlassOverlayTexture,
-  createSmokedGlassBaseTexture,
   createContactShadowTexture,
 } from './studio/textures.js';
-import { createGarmentFxController, resolveEffectAccentHex } from './studio/garmentEffects.js';
+import { createOpticalGlassTopMaterial } from './studio/glassStage.js';
+import {
+  createGarmentFxController,
+  attachReflectionFadeShader,
+  resolveEffectAccentHex,
+} from './studio/garmentEffects.js';
 
 /**
- * 影棚背景与地面（1:1 移植自 texiao/src/three/studioScene.ts）
- * 包含：360° 渐变环形背景墙、镜面玻璃舞台地面、缎面/哑光地面、接触阴影、地面倒影、
- * PMREM 影棚环境反射以及 texiao 同款影棚灯光/预设。
- * 仅移植背景与地面，不迁移 texiao 的球衣、控件与特效逻辑。
+ * 影棚背景与地面（1:1 移植自 texiao1/src/three/studioScene.ts + glassStage.ts）
+ * 包含：360° 渐变环形背景墙、无缝釉面瓷质地台着色器、镜面/缎面/哑光地面、接触阴影、地面倒影、
+ * PMREM 影棚环境反射以及 texiao1 同款影棚灯光/预设。
+ * 仅移植背景与地面，不迁移 texiao1 的球衣、控件与特效逻辑。
  */
 
-// texiao 中用于标定舞台比例的标准球衣高度（模型归一化高度）与下摆离地偏移
+// texiao1 中用于标定舞台比例的标准球衣高度（模型归一化高度）与下摆离地偏移
 const STUDIO_REFERENCE_HEIGHT = 2.08;
 const STUDIO_HEM_OFFSET = 0.055;
 
-const STUDIO_FLOOR_RADIUS = 3.18;
-const STUDIO_CYCLORAMA_RADIUS = 4.2;
-const STUDIO_APRON_OUTER_RADIUS = 4.28;
+const STUDIO_FLOOR_RADIUS = 4.85;
 
 /**
  * texiao 同款软件渲染探测：软件 WebGL 下关闭抗锯齿、阴影与 RectAreaLight 以保证性能与画面一致。
@@ -95,20 +96,23 @@ function buildStudioEnvScene() {
 }
 
 /**
- * Builds seamless 360° studio cyclorama cove + vertical wall starting at r=4.2
- * so the separate planar reflective glass stage sits inside cleanly with zero seam.
+ * Builds seamless 360° studio cyclorama cove + vertical wall flush at y=-0.004.
+ * A wider cove radius (1.9) spreads the floor-to-wall sweep over a larger, gentler gradient
+ * so the junction reads as a soft horizon instead of a tight visible band.
  */
 function buildCycloramaGeometry() {
   const pts = [];
-  pts.push(new THREE.Vector2(4.2, -0.075));
-  const coveR = 2.8;
-  const coveSteps = 18;
+  pts.push(new THREE.Vector2(4.8, -0.004));
+  const coveR = 1.9;
+  const coveSteps = 28;
+  const wallTop = 13.5;
   for (let i = 1; i <= coveSteps; i++) {
     const a = (i / coveSteps) * (Math.PI / 2);
-    pts.push(new THREE.Vector2(4.2 + Math.sin(a) * coveR, -0.075 + (1 - Math.cos(a)) * coveR));
+    pts.push(new THREE.Vector2(4.8 + Math.sin(a) * coveR, -0.004 + (1 - Math.cos(a)) * coveR));
   }
-  pts.push(new THREE.Vector2(7.0, 7.5));
-  pts.push(new THREE.Vector2(7.0, 13.5));
+  const wallR = 4.8 + coveR;
+  pts.push(new THREE.Vector2(wallR, 7.5));
+  pts.push(new THREE.Vector2(wallR, wallTop));
 
   const geo = new THREE.LatheGeometry(pts, 72);
   const idx = geo.index;
@@ -120,14 +124,14 @@ function buildCycloramaGeometry() {
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
-    const y = pos.getY(i) + 0.075;
+    const y = pos.getY(i) + 0.004;
     let t;
     if (y <= 0.01) {
-      t = 0.16;
-    } else if (y < 2.8) {
-      t = 0.16 + (y / 2.8) * 0.14;
+      t = 0.08;
+    } else if (y < coveR) {
+      t = 0.08 + (y / coveR) * 0.16;
     } else {
-      t = 0.30 + THREE.MathUtils.clamp((y - 2.8) / 10.7, 0, 1) * 0.70;
+      t = 0.24 + THREE.MathUtils.clamp((y - coveR) / (wallTop - coveR), 0, 1) * 0.76;
     }
     uv.setY(i, t);
   }
@@ -251,6 +255,15 @@ export class Ground {
 
     this.reflectionSource = null;
     this.reflectionPairs = [];
+    this.reflectionMatMap = new Map();
+    this.reflectionFadeUniforms = {
+      uReflBaseColor: { value: new THREE.Color(this.palette.floorCenter) },
+      uReflFadeRate: { value: 1.32 },
+      uReflStrength: { value: 0.44 },
+      uReflFloorY: { value: 0 },
+      uReflInvScale: { value: 1 },
+      uReflOrigin: { value: new THREE.Vector2(0, 0) },
+    };
     this._invStageMatrix = new THREE.Matrix4();
     this._localMatrix = new THREE.Matrix4();
     this._shadowMaterials = new Map();
@@ -311,8 +324,7 @@ export class Ground {
     if (renderer) {
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
       const envScene = buildStudioEnvScene();
-      // 柔化环境反射：提高 PMREM 模糊参数（比上一版略微调回去一点，避免太雾面）
-      this.envTex = pmremGenerator.fromScene(envScene, 0.035).texture;
+      this.envTex = pmremGenerator.fromScene(envScene, 0.025).texture;
       pmremGenerator.dispose();
       envScene.traverse((obj) => {
         if (obj.isMesh) {
@@ -343,25 +355,12 @@ export class Ground {
     this.cycloramaMesh.renderOrder = -5;
     this.baseGroup.add(this.cycloramaMesh);
 
-    // Outer studio floor apron surrounding the thick tempered glass stage slab (y = -0.075)
-    this.outerApronGeo = new THREE.RingGeometry(3.15, STUDIO_APRON_OUTER_RADIUS, 96);
-    this.outerApronGeo.rotateX(-Math.PI / 2);
-    this.outerApronMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(this.palette.floorEdge),
-      fog: false,
-    });
-    this.outerApronMesh = new THREE.Mesh(this.outerApronGeo, this.outerApronMat);
-    this.outerApronMesh.position.y = -0.074;
-    this.outerApronMesh.renderOrder = -4;
-    this.baseGroup.add(this.outerApronMesh);
-
     // Seamless sub-floor backing disc (depthWrite: false so mirrored garment renders cleanly over it)
     this.subFloorTex = createSubFloorTexture(this.palette);
-    this.smokedBaseTex = createSmokedGlassBaseTexture(this.palette);
     this.subFloorGeo = new THREE.CircleGeometry(STUDIO_FLOOR_RADIUS, 96);
     this.subFloorGeo.rotateX(-Math.PI / 2);
     this.subFloorMat = new THREE.MeshBasicMaterial({
-      map: this.floorType === 'glass' ? this.smokedBaseTex : this.subFloorTex,
+      map: this.subFloorTex,
       depthWrite: false,
       fog: false,
     });
@@ -370,48 +369,42 @@ export class Ground {
     this.subFloorMesh.renderOrder = -3;
     this.baseGroup.add(this.subFloorMesh);
 
-    // Full-floor extension ring when switching to seamless Satin or Matte studio modes
-    this.fullSubFloorGeo = new THREE.CircleGeometry(4.26, 96);
-    this.fullSubFloorGeo.rotateX(-Math.PI / 2);
-    this.fullSubFloorMat = new THREE.MeshBasicMaterial({
-      map: this.subFloorTex,
-      depthWrite: false,
-      fog: false,
-    });
-    this.fullSubFloorMesh = new THREE.Mesh(this.fullSubFloorGeo, this.fullSubFloorMat);
-    this.fullSubFloorMesh.position.y = -0.003;
-    this.fullSubFloorMesh.renderOrder = -4;
-    this.fullSubFloorMesh.visible = this.floorType !== 'glass';
-    this.baseGroup.add(this.fullSubFloorMesh);
-
-    // Main optical glass / satin micro-cement / matte studio top surface
+    // Seamless infinite glazed porcelain-tile studio floor stack:
+    // 1) Linear-matched Fresnel shader with bright front-left softbox pool & crisp glazing
     this.floorMaps = createStudioFloorMaps(maxAniso);
+    this.opticalGlassTop = createOpticalGlassTopMaterial(this.palette);
+    this.opticalGlassGeo = new THREE.CircleGeometry(STUDIO_FLOOR_RADIUS, 96);
+    this.opticalGlassGeo.rotateX(-Math.PI / 2);
+    this.opticalGlassMesh = new THREE.Mesh(this.opticalGlassGeo, this.opticalGlassTop.material);
+    this.opticalGlassMesh.position.y = 0.0012;
+    this.opticalGlassMesh.renderOrder = 0;
+    this.overlayGroup.add(this.opticalGlassMesh);
+
+    // 2) Optically flat mirror clearcoat catcher (zero normal bump) for razor-sharp softbox reflections
     this.floorGeo = new THREE.CircleGeometry(STUDIO_FLOOR_RADIUS, 96);
     this.floorGeo.rotateX(-Math.PI / 2);
-    // 柔化地面反射：roughness/clearcoatRoughness 调高、envMapIntensity 调低，减少镜面感
     this.floorMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(this.palette.glassTint),
-      normalMap: this.floorMaps.normalMap,
-      normalScale: new THREE.Vector2(0.05, 0.05),
-      roughness: 0.04,
-      metalness: 0.14,
-      ior: 1.52,
+      color: new THREE.Color('#ffffff'),
+      alphaMap: this.floorMaps.alphaMap,
+      roughness: 0.0,
+      metalness: 0.05,
+      ior: 1.56,
       reflectivity: 1.0,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      clearcoatRoughness: 0.0,
       transparent: true,
       opacity: 0.24,
       depthWrite: false,
-      envMapIntensity: 1.6,
+      envMapIntensity: 2.3,
     });
     this.floorMesh = new THREE.Mesh(this.floorGeo, this.floorMat);
-    this.floorMesh.position.y = 0.001;
+    this.floorMesh.position.y = 0.002;
     this.floorMesh.receiveShadow = true;
     this.floorMesh.renderOrder = 0;
     this.overlayGroup.add(this.floorMesh);
 
-    // Dedicated satin/matte seamless floor disc (r=4.26) shown only in satin/matte modes
-    this.seamlessFloorGeo = new THREE.CircleGeometry(4.26, 96);
+    // Dedicated satin/matte seamless floor disc (r=4.85) shown only in satin/matte modes
+    this.seamlessFloorGeo = new THREE.CircleGeometry(STUDIO_FLOOR_RADIUS, 96);
     this.seamlessFloorGeo.rotateX(-Math.PI / 2);
     this.seamlessFloorMat = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(this.palette.floorCenter),
@@ -436,83 +429,28 @@ export class Ground {
     this.seamlessFloorMesh.visible = this.floorType !== 'glass';
     this.overlayGroup.add(this.seamlessFloorMesh);
 
-    // Optical plate-glass specular overlay (subtle panel seams + edge highlight)
-    this.glassOverlayTex = createGlassOverlayTexture(maxAniso);
-    this.glassOverlayGeo = new THREE.CircleGeometry(STUDIO_FLOOR_RADIUS, 96);
-    this.glassOverlayGeo.rotateX(-Math.PI / 2);
-    // 减弱玻璃面高光叠加层的强度
-    this.glassOverlayMat = new THREE.MeshBasicMaterial({
-      map: this.glassOverlayTex,
-      transparent: true,
-      opacity: 0.6,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.glassOverlayMesh = new THREE.Mesh(this.glassOverlayGeo, this.glassOverlayMat);
-    this.glassOverlayMesh.position.y = 0.0025;
-    this.glassOverlayMesh.renderOrder = 1;
-    this.overlayGroup.add(this.glassOverlayMesh);
-
-    // Thick beveled tempered glass stage rim
-    this.glassEdgeGeo = new THREE.CylinderGeometry(STUDIO_FLOOR_RADIUS, 3.20, 0.075, 96, 1, true);
-    // 降低玻璃边缘的自发光强度，边沿不再那么刺眼
-    this.glassEdgeMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(this.palette.glassEdge),
-      emissive: new THREE.Color(this.palette.glassEdge),
-      emissiveIntensity: 0.18,
-      roughness: 0.08,
-      metalness: 0.25,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      transparent: true,
-      opacity: 0.72,
-      side: THREE.DoubleSide,
-    });
-    this.glassEdgeMesh = new THREE.Mesh(this.glassEdgeGeo, this.glassEdgeMat);
-    this.glassEdgeMesh.position.y = -0.0375;
-    this.glassEdgeMesh.renderOrder = 0;
-    this.baseGroup.add(this.glassEdgeMesh);
-
-    // Chamfered top glass bevel lip ring catching crisp studio specular highlights
-    this.glassBevelGeo = new THREE.TorusGeometry(STUDIO_FLOOR_RADIUS, 0.011, 16, 128);
-    this.glassBevelGeo.rotateX(Math.PI / 2);
-    // 降低玻璃倒角高光的自发光强度
-    this.glassBevelMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(this.palette.glassEdge),
-      emissive: new THREE.Color(this.palette.glassEdge),
-      emissiveIntensity: 0.32,
-      roughness: 0.05,
-      metalness: 0.35,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
-    });
-    this.glassBevelMesh = new THREE.Mesh(this.glassBevelGeo, this.glassBevelMat);
-    this.glassBevelMesh.position.y = 0.001;
-    this.glassBevelMesh.renderOrder = 1;
-    this.baseGroup.add(this.glassBevelMesh);
-
-    // Shadow-receiving transparent surface directly atop the glass stage
-    this.shadowFloorGeo = new THREE.CircleGeometry(3.16, 72);
+    // Shadow-receiving transparent surface across the seamless studio floor
+    this.shadowFloorGeo = new THREE.CircleGeometry(4.82, 72);
     this.shadowFloorGeo.rotateX(-Math.PI / 2);
-    this.shadowFloorMat = new THREE.ShadowMaterial({ opacity: 0.20 });
+    this.shadowFloorMat = new THREE.ShadowMaterial({ opacity: 0.10 });
     this.shadowFloorMesh = new THREE.Mesh(this.shadowFloorGeo, this.shadowFloorMat);
     this.shadowFloorMesh.position.y = 0.003;
     this.shadowFloorMesh.receiveShadow = true;
     this.shadowFloorMesh.renderOrder = 1;
     this.overlayGroup.add(this.shadowFloorMesh);
 
-    // Soft grounded contact shadow ellipse right underneath the garment hem
+    // Soft directional contact shadow anchored under the jersey hem & tapering gently rightward
     this.contactTex = createContactShadowTexture();
-    this.contactGeo = new THREE.PlaneGeometry(1.78, 1.05);
+    this.contactGeo = new THREE.PlaneGeometry(3.25, 1.35);
     this.contactGeo.rotateX(-Math.PI / 2);
     this.contactMat = new THREE.MeshBasicMaterial({
       map: this.contactTex,
       transparent: true,
       depthWrite: false,
-      opacity: 0.65,
+      opacity: 0.72,
     });
     this.contactMesh = new THREE.Mesh(this.contactGeo, this.contactMat);
-    this.contactMesh.position.set(0.02, 0.004, 0.01);
+    this.contactMesh.position.set(0.38, 0.004, -0.02);
     this.contactMesh.renderOrder = 1;
     this.overlayGroup.add(this.contactMesh);
 
@@ -608,6 +546,7 @@ export class Ground {
     this.scale = scale;
     this.floorY = box.min.y - STUDIO_HEM_OFFSET * scale;
     this.center.copy(center);
+    this.updateReflectionFadeFrameUniforms();
 
     this.stageGroup.scale.setScalar(scale);
     this.stageGroup.position.set(center.x, this.floorY, center.z);
@@ -653,6 +592,18 @@ export class Ground {
   }
 
   /**
+   * 倒影衰减着色器在世界坐标中计算，需要把舞台地面高度/中心/缩放传进去，
+   * 换算成 texiao1 舞台局部坐标（y=0 地面、原点居中、单位缩放）。
+   */
+  updateReflectionFadeFrameUniforms() {
+    if (!this.reflectionFadeUniforms) return;
+    const invScale = 1 / Math.max(this.scale, 0.0001);
+    this.reflectionFadeUniforms.uReflFloorY.value = this.floorY;
+    this.reflectionFadeUniforms.uReflInvScale.value = invScale;
+    this.reflectionFadeUniforms.uReflOrigin.value.set(this.center.x, this.center.z);
+  }
+
+  /**
    * 让倒影组的世界矩阵与舞台镜像面保持一致（等价于 texiao 在舞台原点上方 y=0.01 处的镜像）。
    */
   updateReflectionTransform() {
@@ -680,6 +631,91 @@ export class Ground {
     return target.multiplyMatrices(this._invStageMatrix, src.matrixWorld);
   }
 
+  /**
+   * texiao1 倒影材质：为每个源 PBR 材质克隆一份独立材质并叠加 Beer-Lambert 倒影衰减，
+   * 避免倒影上的衰减着色器影响服装本体。克隆时保留源材质已有的 onBeforeCompile
+   * （服装特效 + 编辑器贴图注入），再在其上包一层倒影衰减。
+   */
+  getOrCreateReflectionMaterial(srcMat) {
+    if (!srcMat) return srcMat;
+    if (
+      !(srcMat instanceof THREE.MeshStandardMaterial) &&
+      !(srcMat instanceof THREE.MeshPhysicalMaterial)
+    ) {
+      return srcMat;
+    }
+    const existing = this.reflectionMatMap.get(srcMat);
+    if (existing) return existing;
+
+    // Material.copy 会对 userData 做 JSON 深拷贝，这里临时清空避免把 shaderUniforms
+    // （含贴图/编译期 uniforms）也序列化，同时函数引用也不会被拷贝，随后手动接管。
+    const srcUserData = srcMat.userData;
+    srcMat.userData = {};
+    let clone;
+    try {
+      clone = srcMat.clone();
+    } finally {
+      srcMat.userData = srcUserData;
+    }
+    clone.userData = {};
+    if (srcMat.onBeforeCompile) clone.onBeforeCompile = srcMat.onBeforeCompile;
+    if (srcMat.customProgramCacheKey) clone.customProgramCacheKey = srcMat.customProgramCacheKey;
+    attachReflectionFadeShader(clone, this.reflectionFadeUniforms);
+    this.reflectionMatMap.set(srcMat, clone);
+    return clone;
+  }
+
+  /**
+   * 每帧把源材质的贴图/颜色/表面参数同步到倒影克隆材质（texiao1 syncReflectionMaterials 移植，
+   * 额外包含当前项目 updateNormalMap 会改动的 roughness / metalness / normalMapType）。
+   */
+  syncReflectionMaterials() {
+    if (!this.reflectionMatMap) return;
+    this.reflectionMatMap.forEach((clone, src) => {
+      const prevMap = clone.map;
+      const prevNormalMap = clone.normalMap;
+      const prevRoughnessMap = clone.roughnessMap;
+      const prevAlphaMap = clone.alphaMap;
+      const prevNormalMapType = clone.normalMapType;
+
+      clone.map = src.map;
+      clone.normalMap = src.normalMap;
+      if (src.normalScale) {
+        if (clone.normalScale) clone.normalScale.copy(src.normalScale);
+        else clone.normalScale = src.normalScale.clone();
+      }
+      clone.roughnessMap = src.roughnessMap;
+      clone.alphaMap = src.alphaMap;
+      clone.color.copy(src.color);
+      clone.emissive.copy(src.emissive);
+      clone.emissiveIntensity = src.emissiveIntensity;
+      if (src.roughness !== undefined) clone.roughness = src.roughness;
+      if (src.metalness !== undefined) clone.metalness = src.metalness;
+      if (src.normalMapType !== undefined) clone.normalMapType = src.normalMapType;
+      if (src.side !== undefined) clone.side = src.side;
+      if (
+        clone instanceof THREE.MeshPhysicalMaterial &&
+        src instanceof THREE.MeshPhysicalMaterial
+      ) {
+        clone.sheen = src.sheen;
+        clone.sheenColor.copy(src.sheenColor);
+        clone.clearcoat = src.clearcoat;
+        clone.clearcoatRoughness = src.clearcoatRoughness;
+      }
+
+      // 贴图有无变化会改变着色器 define，需要触发重新编译；纯数值/颜色参数走 uniform 无需重编。
+      if (
+        prevMap !== clone.map ||
+        prevNormalMap !== clone.normalMap ||
+        prevRoughnessMap !== clone.roughnessMap ||
+        prevAlphaMap !== clone.alphaMap ||
+        prevNormalMapType !== clone.normalMapType
+      ) {
+        clone.needsUpdate = true;
+      }
+    });
+  }
+
   setReflectionSource(source) {
     this.reflectionSource = source;
     this.reflectionGroup.clear();
@@ -693,7 +729,9 @@ export class Ground {
 
     source.traverse((obj) => {
       if (!obj.isMesh) return;
-      const clone = new THREE.Mesh(obj.geometry, obj.material);
+      const srcMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+      const reflMat = this.getOrCreateReflectionMaterial(srcMat);
+      const clone = new THREE.Mesh(obj.geometry, reflMat);
       clone.castShadow = false;
       clone.receiveShadow = false;
       clone.frustumCulled = obj.frustumCulled;
@@ -706,19 +744,19 @@ export class Ground {
       this.reflectionGroup.add(clone);
 
       let shadowProxy = null;
-      if (!this.isSoftwareGl && obj.material) {
-        const srcMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-        let proxyMat = this._shadowMaterials.get(srcMat.uuid);
-        if (!proxyMat) {
-          proxyMat = new THREE.MeshBasicMaterial({
+      let shadowProxyMat = null;
+      if (!this.isSoftwareGl && srcMat) {
+        shadowProxyMat = this._shadowMaterials.get(srcMat.uuid);
+        if (!shadowProxyMat) {
+          shadowProxyMat = new THREE.MeshBasicMaterial({
             colorWrite: false,
             depthWrite: false,
             depthTest: false,
             side: srcMat.side ?? THREE.FrontSide,
           });
-          this._shadowMaterials.set(srcMat.uuid, proxyMat);
+          this._shadowMaterials.set(srcMat.uuid, shadowProxyMat);
         }
-        shadowProxy = new THREE.Mesh(obj.geometry, proxyMat);
+        shadowProxy = new THREE.Mesh(obj.geometry, shadowProxyMat);
         shadowProxy.castShadow = true;
         shadowProxy.receiveShadow = false;
         shadowProxy.frustumCulled = obj.frustumCulled;
@@ -729,8 +767,16 @@ export class Ground {
         this.shadowProxyGroup.add(shadowProxy);
       }
 
-      this.reflectionPairs.push({ src: obj, clone, shadowProxy });
+      this.reflectionPairs.push({
+        src: obj,
+        clone,
+        shadowProxy,
+        shadowProxyMat,
+        srcMat,
+        reflMat,
+      });
     });
+    this.syncReflectionMaterials();
   }
 
   isSourceVisible(src) {
@@ -752,12 +798,33 @@ export class Ground {
     this._invStageMatrix.copy(this.stageGroup.matrixWorld).invert();
 
     for (let i = 0; i < this.reflectionPairs.length; i++) {
-      const { src, clone, shadowProxy } = this.reflectionPairs[i];
+      const pair = this.reflectionPairs[i];
+      const { src, clone, shadowProxy } = pair;
       const visible = this.isSourceVisible(src);
       clone.visible = visible;
-      if (clone.material !== src.material) {
-        clone.material = src.material;
+
+      // 源材质被整体替换时（如重新绑定面料/模型）重新获取对应倒影克隆
+      const currentSrcMat = Array.isArray(src.material) ? src.material[0] : src.material;
+      if (currentSrcMat !== pair.srcMat) {
+        pair.srcMat = currentSrcMat;
+        pair.reflMat = this.getOrCreateReflectionMaterial(currentSrcMat);
+        clone.material = pair.reflMat;
+        if (!this.isSoftwareGl && currentSrcMat) {
+          let nextProxyMat = this._shadowMaterials.get(currentSrcMat.uuid);
+          if (!nextProxyMat) {
+            nextProxyMat = new THREE.MeshBasicMaterial({
+              colorWrite: false,
+              depthWrite: false,
+              depthTest: false,
+              side: currentSrcMat.side ?? THREE.FrontSide,
+            });
+            this._shadowMaterials.set(currentSrcMat.uuid, nextProxyMat);
+          }
+          pair.shadowProxyMat = nextProxyMat;
+          if (shadowProxy) shadowProxy.material = nextProxyMat;
+        }
       }
+
       const local = this._localMatrix.multiplyMatrices(this._invStageMatrix, src.matrixWorld);
       local.decompose(clone.position, clone.quaternion, clone.scale);
       if (shadowProxy) {
@@ -767,6 +834,7 @@ export class Ground {
         shadowProxy.scale.copy(clone.scale);
       }
     }
+    this.syncReflectionMaterials();
   }
 
   applyFloorType(floorType) {
@@ -777,32 +845,25 @@ export class Ground {
     const palette = this.palette;
 
     this.reflectionGroup.visible = floorType !== 'matte';
-    this.glassEdgeMesh.visible = isGlass;
-    this.glassBevelMesh.visible = isGlass;
-    this.glassOverlayMesh.visible = isGlass;
+    this.opticalGlassMesh.visible = isGlass;
     this.floorMesh.visible = isGlass;
-    this.outerApronMesh.visible = isGlass;
-    this.fullSubFloorMesh.visible = !isGlass;
     this.seamlessFloorMesh.visible = !isGlass;
 
-    this.subFloorMat.map = isGlass ? this.smokedBaseTex : this.subFloorTex;
+    this.subFloorMat.map = this.subFloorTex;
     this.subFloorMat.needsUpdate = true;
+    this.opticalGlassTop.updatePalette(palette);
 
     if (isGlass) {
-      this.floorMat.color.set(palette.glassTint);
-      this.floorMat.opacity = 0.24;
-      this.floorMat.roughness = 0.04;
+      this.floorMat.opacity = palette.isLightBackdrop ? 0.18 : 0.24;
+      this.floorMat.roughness = 0.0;
       this.floorMat.clearcoat = 1.0;
-      this.floorMat.clearcoatRoughness = 0.03;
-      this.floorMat.envMapIntensity = 1.6;
-      this.contactMat.opacity = 0.62;
-      this.shadowFloorMat.opacity = 0.18;
-      // 减弱玻璃边缘/高光叠加层，整体更柔和
-      this.glassOverlayMat.opacity = palette.isLightBackdrop ? 0.42 : 0.6;
-      this.glassEdgeMat.color.set(palette.glassEdge);
-      this.glassEdgeMat.emissive.set(palette.glassEdge);
-      this.glassBevelMat.color.set(palette.glassEdge);
-      this.glassBevelMat.emissive.set(palette.glassEdge);
+      this.floorMat.clearcoatRoughness = 0.0;
+      this.floorMat.envMapIntensity = 2.3;
+      this.contactMat.opacity = palette.isLightBackdrop ? 0.30 : 0.36;
+      this.shadowFloorMat.opacity = 0.07;
+      this.reflectionFadeUniforms.uReflBaseColor.value.set(palette.floorCenter);
+      this.reflectionFadeUniforms.uReflFadeRate.value = palette.isLightBackdrop ? 1.52 : 1.32;
+      this.reflectionFadeUniforms.uReflStrength.value = palette.isLightBackdrop ? 0.36 : 0.44;
     } else if (isSatin) {
       this.seamlessFloorMat.color.set(palette.floorCenter);
       this.seamlessFloorMat.opacity = 0.80;
@@ -811,8 +872,11 @@ export class Ground {
       this.seamlessFloorMat.clearcoat = 0.42;
       this.seamlessFloorMat.clearcoatRoughness = 0.24;
       this.seamlessFloorMat.envMapIntensity = 0.95;
-      this.contactMat.opacity = 0.86;
-      this.shadowFloorMat.opacity = 0.26;
+      this.contactMat.opacity = 0.82;
+      this.shadowFloorMat.opacity = 0.22;
+      this.reflectionFadeUniforms.uReflBaseColor.value.set(palette.floorCenter);
+      this.reflectionFadeUniforms.uReflFadeRate.value = 3.8;
+      this.reflectionFadeUniforms.uReflStrength.value = 0.22;
     } else {
       this.seamlessFloorMat.color.set(palette.floorCenter);
       this.seamlessFloorMat.opacity = 0.98;
@@ -821,8 +885,8 @@ export class Ground {
       this.seamlessFloorMat.clearcoat = 0.06;
       this.seamlessFloorMat.clearcoatRoughness = 0.65;
       this.seamlessFloorMat.envMapIntensity = 0.55;
-      this.contactMat.opacity = 0.94;
-      this.shadowFloorMat.opacity = 0.30;
+      this.contactMat.opacity = 0.90;
+      this.shadowFloorMat.opacity = 0.26;
     }
     this.floorMat.needsUpdate = true;
     this.seamlessFloorMat.needsUpdate = true;
@@ -862,10 +926,6 @@ export class Ground {
       } else {
         this.mainScene.fog = new THREE.Fog(palette.fog, near, far);
       }
-    }
-
-    if (this.outerApronMat) {
-      this.outerApronMat.color.set(palette.floorEdge);
     }
 
     let exposure = 1.12;
@@ -941,13 +1001,9 @@ export class Ground {
 
       const oldSub = this.subFloorTex;
       this.subFloorTex = createSubFloorTexture(palette);
-      this.fullSubFloorMat.map = this.subFloorTex;
-      this.fullSubFloorMat.needsUpdate = true;
+      this.subFloorMat.map = this.subFloorTex;
+      this.subFloorMat.needsUpdate = true;
       oldSub?.dispose();
-
-      const oldSmoked = this.smokedBaseTex;
-      this.smokedBaseTex = createSmokedGlassBaseTexture(palette);
-      oldSmoked?.dispose();
     }
 
     this.applyStudioPreset(this.preset, palette);
@@ -1083,13 +1139,14 @@ export class Ground {
     }
     this._shadowMaterials.forEach((m) => m.dispose());
     this._shadowMaterials.clear();
+    this.reflectionMatMap?.forEach((clone) => clone.dispose());
+    this.reflectionMatMap?.clear();
 
     this.floorMaps?.dispose();
     this.cycloramaTex?.dispose();
     this.subFloorTex?.dispose();
-    this.smokedBaseTex?.dispose();
-    this.glassOverlayTex?.dispose();
     this.contactTex?.dispose();
+    this.opticalGlassTop?.dispose();
     this.envTex?.dispose();
 
     this.group = null;
@@ -1111,13 +1168,12 @@ export class Ground {
     this.cycloramaMesh = null;
     this.floorMesh = null;
     this.seamlessFloorMesh = null;
-    this.glassOverlayMesh = null;
-    this.glassEdgeMesh = null;
-    this.glassBevelMesh = null;
-    this.outerApronMesh = null;
+    this.opticalGlassTop = null;
+    this.opticalGlassMesh = null;
+    this.opticalGlassGeo = null;
     this.subFloorMesh = null;
-    this.fullSubFloorMesh = null;
     this.shadowFloorMesh = null;
+    this.reflectionMatMap = null;
     this.contactMesh = null;
     this.contactGeo = null;
     this.contactMat = null;

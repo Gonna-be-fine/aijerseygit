@@ -5,11 +5,52 @@ import * as THREE from 'three';
  * 仅保留背景、地面相关的调色板与贴图生成逻辑。
  */
 
+// Slightly deepen backdrop/floor colors so AI garment glow & particles stay clearly readable
+// against both light and dark studio presets without changing garment lighting.
+const STUDIO_PALETTE_DEPTH = 0.92;
+const STUDIO_DEPTH_KEYS = [
+  'top',
+  'upperMid',
+  'mid',
+  'cove',
+  'floorEdge',
+  'floorCenter',
+  'glassTint',
+  'glassEdge',
+  'bg',
+  'fog',
+];
+
+function deepenHexColor(hex, factor) {
+  const raw = String(hex || '').replace('#', '');
+  const full = raw.length === 3 ? raw.split('').map((v) => v + v).join('') : raw;
+  const value = parseInt(full, 16);
+  if (!Number.isFinite(value)) return hex;
+  const r = Math.min(255, Math.round(((value >> 16) & 255) * factor));
+  const g = Math.min(255, Math.round(((value >> 8) & 255) * factor));
+  const b = Math.min(255, Math.round((value & 255) * factor));
+  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
+}
+
+function deepenStudioPalette(palette) {
+  const out = { ...palette };
+  for (const key of STUDIO_DEPTH_KEYS) {
+    if (typeof out[key] === 'string') {
+      out[key] = deepenHexColor(out[key], STUDIO_PALETTE_DEPTH);
+    }
+  }
+  return out;
+}
+
 /**
  * Computes a refined, desaturated editorial studio palette harmonized with the selected
  * garment theme color and lighting preset.
  */
 export function resolveStudioPalette(bodyColorHex, preset, syncBackdrop) {
+  return deepenStudioPalette(resolveStudioPaletteBase(bodyColorHex, preset, syncBackdrop));
+}
+
+function resolveStudioPaletteBase(bodyColorHex, preset, syncBackdrop) {
   const c = new THREE.Color(syncBackdrop ? bodyColorHex : '#15171a');
   const hsl = { h: 0, s: 0, l: 0 };
   c.getHSL(hsl);
@@ -27,41 +68,39 @@ export function resolveStudioPalette(bodyColorHex, preset, syncBackdrop) {
     tmp.setHSL(hue, THREE.MathUtils.clamp(baseSat * sMul, 0, 0.34), THREE.MathUtils.clamp(l, 0.04, 0.96));
     return `#${tmp.getHexString()}`;
   };
-  // 柔化背景墙渐变：把顶部到地面的亮度跨度往中间收一点（factor 越小越柔和），减少“一块块”的生硬过渡
-  const softenWallL = (l, mid, factor = 0.75) => mid + (l - mid) * factor;
 
   if (preset === 'reference') {
     if (isNeutral && !isWhiteGarment) {
       return {
-        top: '#383b3f',
-        upperMid: '#505455',
-        mid: '#676b6b',
-        cove: '#868b8c',
-        floorEdge: '#a0a7a8',
-        floorCenter: '#b8bec0',
-        glassTint: '#2b3034',
-        glassEdge: '#9fd0d6',
-        bg: '#383b3f',
-        fog: '#4f5355',
-        hemiSky: '#dce3ec',
-        hemiGround: '#616568',
+        top: '#181a1b',
+        upperMid: '#2d3032',
+        mid: '#4d5153',
+        cove: '#787d80',
+        floorEdge: '#aeb4b8',
+        floorCenter: '#dfe3e6',
+        glassTint: '#aeb4b8',
+        glassEdge: '#dfe3e6',
+        bg: '#181a1b',
+        fog: '#45494b',
+        hemiSky: '#e8eef5',
+        hemiGround: '#c4cacd',
         isLightBackdrop: false,
       };
     }
     const wallShift = isWhiteGarment ? -0.06 : 0;
     return {
-      top: makeHex(1.05, softenWallL(0.15 + wallShift * 0.4, 0.475)),
-      upperMid: makeHex(0.95, softenWallL(0.25 + wallShift * 0.7, 0.475)),
-      mid: makeHex(0.88, softenWallL(0.37 + wallShift, 0.475)),
-      cove: makeHex(0.70, softenWallL(0.54 + wallShift * 0.5, 0.475)),
-      floorEdge: makeHex(0.48, softenWallL(0.67 + wallShift * 0.3, 0.475)),
-      floorCenter: makeHex(0.32, softenWallL(0.80 + wallShift * 0.2, 0.475)),
-      glassTint: makeHex(0.75, 0.20),
-      glassEdge: makeHex(0.55, 0.78),
-      bg: makeHex(1.05, softenWallL(0.15 + wallShift * 0.4, 0.475)),
-      fog: makeHex(0.82, 0.32),
-      hemiSky: makeHex(0.38, 0.88),
-      hemiGround: makeHex(0.55, 0.38),
+      top: makeHex(1.05, 0.15 + wallShift * 0.4),
+      upperMid: makeHex(0.95, 0.25 + wallShift * 0.7),
+      mid: makeHex(0.88, 0.37 + wallShift),
+      cove: makeHex(0.70, 0.54 + wallShift * 0.5),
+      floorEdge: makeHex(0.42, 0.72 + wallShift * 0.25),
+      floorCenter: makeHex(0.26, 0.84 + wallShift * 0.16),
+      glassTint: makeHex(0.42, 0.72),
+      glassEdge: makeHex(0.28, 0.84),
+      bg: makeHex(1.05, 0.14 + wallShift * 0.4),
+      fog: makeHex(0.82, 0.30),
+      hemiSky: makeHex(0.35, 0.90),
+      hemiGround: makeHex(0.40, 0.68),
       isLightBackdrop: false,
     };
   }
@@ -69,15 +108,15 @@ export function resolveStudioPalette(bodyColorHex, preset, syncBackdrop) {
   if (preset === 'dramatic') {
     if (isNeutral) {
       return {
-        top: '#1c1e22',
-        upperMid: '#25292e',
-        mid: '#34383d',
+        top: '#0f1012',
+        upperMid: '#1b1e21',
+        mid: '#2e3236',
         cove: '#464b50',
-        floorEdge: '#565b60',
-        floorCenter: '#72787e',
+        floorEdge: '#5b6065',
+        floorCenter: '#81878d',
         glassTint: '#14171a',
         glassEdge: '#7fb3bd',
-        bg: '#1c1e22',
+        bg: '#0f1012',
         fog: '#25282c',
         hemiSky: '#a8b8cf',
         hemiGround: '#282b30',
@@ -85,15 +124,15 @@ export function resolveStudioPalette(bodyColorHex, preset, syncBackdrop) {
       };
     }
     return {
-      top: makeHex(1.15, softenWallL(0.06, 0.30)),
-      upperMid: makeHex(1.05, softenWallL(0.12, 0.30)),
-      mid: makeHex(0.95, softenWallL(0.20, 0.30)),
-      cove: makeHex(0.80, softenWallL(0.30, 0.30)),
-      floorEdge: makeHex(0.62, softenWallL(0.40, 0.30)),
-      floorCenter: makeHex(0.44, softenWallL(0.54, 0.30)),
+      top: makeHex(1.15, 0.06),
+      upperMid: makeHex(1.05, 0.12),
+      mid: makeHex(0.95, 0.20),
+      cove: makeHex(0.80, 0.30),
+      floorEdge: makeHex(0.62, 0.40),
+      floorCenter: makeHex(0.44, 0.54),
       glassTint: makeHex(0.95, 0.10),
       glassEdge: makeHex(0.65, 0.68),
-      bg: makeHex(1.15, softenWallL(0.06, 0.30)),
+      bg: makeHex(1.15, 0.06),
       fog: makeHex(0.9, 0.16),
       hemiSky: makeHex(0.5, 0.74),
       hemiGround: makeHex(0.7, 0.2),
@@ -104,15 +143,15 @@ export function resolveStudioPalette(bodyColorHex, preset, syncBackdrop) {
   // Bright studio preset
   if (isNeutral) {
     return {
-      top: '#a7adb3',
-      upperMid: '#bcc3c7',
-      mid: '#cfd5da',
-      cove: '#dadfe3',
-      floorEdge: '#e0e4e8',
-      floorCenter: '#e7ecf0',
+      top: '#9ca3a9',
+      upperMid: '#b8bfc4',
+      mid: '#d2d8dc',
+      cove: '#e1e5e8',
+      floorEdge: '#e9ecef',
+      floorCenter: '#f4f6f8',
       glassTint: '#aeb8be',
       glassEdge: '#7ebcc4',
-      bg: '#a7adb3',
+      bg: '#b0b7bc',
       fog: '#cfd5d9',
       hemiSky: '#f6f8fa',
       hemiGround: '#ced4da',
@@ -120,15 +159,15 @@ export function resolveStudioPalette(bodyColorHex, preset, syncBackdrop) {
     };
   }
   return {
-    top: makeHex(0.62, softenWallL(0.64, 0.795)),
-    upperMid: makeHex(0.55, softenWallL(0.74, 0.795)),
-    mid: makeHex(0.48, softenWallL(0.82, 0.795)),
-    cove: makeHex(0.38, softenWallL(0.88, 0.795)),
-    floorEdge: makeHex(0.28, softenWallL(0.91, 0.795)),
-    floorCenter: makeHex(0.18, softenWallL(0.95, 0.795)),
+    top: makeHex(0.62, 0.64),
+    upperMid: makeHex(0.55, 0.74),
+    mid: makeHex(0.48, 0.82),
+    cove: makeHex(0.38, 0.88),
+    floorEdge: makeHex(0.28, 0.91),
+    floorCenter: makeHex(0.18, 0.95),
     glassTint: makeHex(0.42, 0.68),
     glassEdge: makeHex(0.55, 0.76),
-    bg: makeHex(0.58, softenWallL(0.68, 0.795)),
+    bg: makeHex(0.58, 0.68),
     fog: makeHex(0.42, 0.81),
     hemiSky: makeHex(0.20, 0.96),
     hemiGround: makeHex(0.32, 0.78),
@@ -174,14 +213,16 @@ export function createCycloramaTexture(palette) {
   canvas.height = h;
   const ctx = canvas.getContext('2d');
 
-  // UV.y = 0 at center of studio floor, UV.y = 1 at top of studio wall
+  // UV.y = 0 at floor base, UV.y = 1 at top of studio wall.
+  // Bottom 10% keeps exact floorEdge so the outer floor disc meets the cove with zero color step;
+  // cove -> wall then blends gradually through cove/mid/upperMid/top.
   const grad = ctx.createLinearGradient(0, 0, 0, h);
   grad.addColorStop(0.0, palette.top);
-  grad.addColorStop(0.28, palette.upperMid);
-  grad.addColorStop(0.56, palette.mid);
-  grad.addColorStop(0.74, palette.cove);
-  grad.addColorStop(0.84, palette.floorEdge);
-  grad.addColorStop(1.0, palette.floorCenter);
+  grad.addColorStop(0.34, palette.upperMid);
+  grad.addColorStop(0.58, palette.mid);
+  grad.addColorStop(0.76, palette.cove);
+  grad.addColorStop(0.90, palette.floorEdge);
+  grad.addColorStop(1.0, palette.floorEdge);
 
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
@@ -459,16 +500,6 @@ export function createGlassOverlayTexture(maxAniso) {
   ctx.arc(size * 0.5, size * 0.5, size * 0.498, 0, Math.PI * 2);
   ctx.fill();
 
-  // Whisper-thin architectural glass panel cross-joints for scale & crisp optical polish
-  ctx.strokeStyle = 'rgba(255,255,255,0.065)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(size * 0.5, 0);
-  ctx.lineTo(size * 0.5, size);
-  ctx.moveTo(0, size * 0.5);
-  ctx.lineTo(size, size * 0.5);
-  ctx.stroke();
-
   // Mask strictly to circle
   ctx.globalCompositeOperation = 'destination-in';
   ctx.fillStyle = '#ffffff';
@@ -523,7 +554,7 @@ export function createSmokedGlassBaseTexture(palette) {
  * Generates realistic soft radial/elongated studio contact shadow directly under the jersey hem.
  */
 export function createContactShadowTexture() {
-  const w = 512;
+  const w = 768;
   const h = 256;
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -532,31 +563,45 @@ export function createContactShadowTexture() {
 
   ctx.clearRect(0, 0, w, h);
 
-  // Wide soft ambient penumbra
-  const outer = ctx.createRadialGradient(w * 0.52, h * 0.52, 8, w * 0.52, h * 0.52, w * 0.46);
-  outer.addColorStop(0, 'rgba(18, 20, 22, 0.56)');
-  outer.addColorStop(0.35, 'rgba(20, 22, 24, 0.30)');
-  outer.addColorStop(0.7, 'rgba(20, 22, 24, 0.08)');
-  outer.addColorStop(1, 'rgba(20, 22, 24, 0)');
+  // Soft elongated directional studio shadow sweeping smoothly toward the right (key light from front-left)
+  const sweep = ctx.createRadialGradient(w * 0.56, h * 0.52, 12, w * 0.56, h * 0.52, w * 0.44);
+  sweep.addColorStop(0.0, 'rgba(20, 22, 24, 0.42)');
+  sweep.addColorStop(0.28, 'rgba(24, 26, 28, 0.24)');
+  sweep.addColorStop(0.62, 'rgba(30, 32, 34, 0.08)');
+  sweep.addColorStop(1.0, 'rgba(30, 32, 34, 0)');
   ctx.save();
-  ctx.translate(w * 0.5, h * 0.5);
-  ctx.scale(1.0, 0.42);
-  ctx.translate(-w * 0.5, -h * 0.5);
-  ctx.fillStyle = outer;
-  ctx.fillRect(0, 0, w, h * 2.4);
+  ctx.translate(w * 0.56, h * 0.52);
+  ctx.scale(1.0, 0.22);
+  ctx.translate(-w * 0.56, -h * 0.52);
+  ctx.fillStyle = sweep;
+  ctx.fillRect(0, 0, w, h * 4.5);
   ctx.restore();
 
-  // Tight crisp grounded core shadow matching hem width
-  const core = ctx.createRadialGradient(w * 0.48, h * 0.5, 4, w * 0.48, h * 0.5, w * 0.30);
-  core.addColorStop(0, 'rgba(10, 11, 13, 0.78)');
-  core.addColorStop(0.55, 'rgba(12, 14, 16, 0.38)');
-  core.addColorStop(1, 'rgba(12, 14, 16, 0)');
+  // Soft ambient grounding halo under jersey silhouette
+  const outer = ctx.createRadialGradient(w * 0.40, h * 0.50, 8, w * 0.40, h * 0.50, w * 0.28);
+  outer.addColorStop(0.0, 'rgba(14, 15, 17, 0.50)');
+  outer.addColorStop(0.42, 'rgba(18, 20, 22, 0.24)');
+  outer.addColorStop(0.75, 'rgba(22, 24, 26, 0.07)');
+  outer.addColorStop(1.0, 'rgba(22, 24, 26, 0)');
   ctx.save();
-  ctx.translate(w * 0.5, h * 0.5);
-  ctx.scale(1.0, 0.24);
-  ctx.translate(-w * 0.5, -h * 0.5);
+  ctx.translate(w * 0.40, h * 0.50);
+  ctx.scale(1.0, 0.26);
+  ctx.translate(-w * 0.40, -h * 0.50);
+  ctx.fillStyle = outer;
+  ctx.fillRect(0, 0, w, h * 4.0);
+  ctx.restore();
+
+  // Tight crisp dark occlusion crease right beneath the bottom hem
+  const core = ctx.createRadialGradient(w * 0.37, h * 0.50, 4, w * 0.37, h * 0.50, w * 0.16);
+  core.addColorStop(0.0, 'rgba(6, 7, 8, 0.78)');
+  core.addColorStop(0.55, 'rgba(10, 12, 14, 0.34)');
+  core.addColorStop(1.0, 'rgba(10, 12, 14, 0)');
+  ctx.save();
+  ctx.translate(w * 0.37, h * 0.50);
+  ctx.scale(1.0, 0.14);
+  ctx.translate(-w * 0.37, -h * 0.50);
   ctx.fillStyle = core;
-  ctx.fillRect(0, 0, w, h * 4.2);
+  ctx.fillRect(0, 0, w, h * 7.2);
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);

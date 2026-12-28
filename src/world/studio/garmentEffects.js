@@ -40,9 +40,10 @@ export function resolveEffectAccentHex(accentId, trimColorHex) {
 }
 
 const _tmpColor = new THREE.Color();
-// 按反馈换色：整体改为流光紫粉配色（编辑态淡紫、完成态偏暖粉紫），和影棚背景更协调
-export const DEFAULT_ACCENT_HEX = '#a98cff';
+// 按反馈换色：AI 进行中特效使用冰蓝色；完成态保留暖粉紫基调
+export const DEFAULT_ACCENT_HEX = '#4de3ff';
 const _completeBaseColor = new THREE.Color('#ffc4e1');
+const _completeAccentColor = new THREE.Color('#a98cff');
 const COMPLETE_ACCENT_MIX = 0.18;
 // 粒子固定大小，并在上一版基础上再调大一点，保证在镜头里清晰可见
 const EDIT_PARTICLE_SIZE = 10.0;
@@ -176,6 +177,82 @@ function attachGarmentFxShader(mat, shared) {
         }`
       );
   };
+  mat.needsUpdate = true;
+}
+
+/**
+ * 给倒影材质叠加载入 texiao1 玻璃地面的 Beer-Lambert 倒影衰减。
+ * 与 attachGarmentFxShader 分开实现，便于保留源材质已有的 onBeforeCompile（纹理注入 + AI 特效）后再叠加。
+ * 额外 uniform uReflFloorY / uReflInvScale / uReflOrigin 用于把当前非同归一化服装模型的世界坐标
+ * 映射回舞台局部坐标（texiao1 中原模型地面在 y=0、缩放为 1、中心在原点）。
+ */
+export function attachReflectionFadeShader(mat, reflectionFade) {
+  const prevOnBeforeCompile = mat.onBeforeCompile;
+  const prevCacheKey = mat.customProgramCacheKey;
+
+  mat.customProgramCacheKey = function () {
+    const base = prevCacheKey ? prevCacheKey.call(this) : '';
+    return `${base}|jersey-refl-fade-v1`;
+  };
+
+  mat.onBeforeCompile = function (shader, renderer) {
+    if (prevOnBeforeCompile) prevOnBeforeCompile.call(this, shader, renderer);
+
+    shader.uniforms.uReflBaseColor = reflectionFade.uReflBaseColor;
+    shader.uniforms.uReflFadeRate = reflectionFade.uReflFadeRate;
+    shader.uniforms.uReflStrength = reflectionFade.uReflStrength;
+    shader.uniforms.uReflFloorY = reflectionFade.uReflFloorY;
+    shader.uniforms.uReflInvScale = reflectionFade.uReflInvScale;
+    shader.uniforms.uReflOrigin = reflectionFade.uReflOrigin;
+
+    // 源材质 hook 通常已注入 vFxWorldPos（AI 特效），这里兜底防止材质未打特效补丁时编译失败
+    if (!shader.fragmentShader.includes('varying vec3 vFxWorldPos')) {
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying vec3 vFxWorldPos;`
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+          vec4 fxReflWp = modelMatrix * vec4(transformed, 1.0);
+          vFxWorldPos = fxReflWp.xyz;`
+        );
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vFxWorldPos;`
+      );
+    }
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uReflBaseColor;
+        uniform float uReflFadeRate;
+        uniform float uReflStrength;
+        uniform float uReflFloorY;
+        uniform float uReflInvScale;
+        uniform vec2 uReflOrigin;`
+      )
+      .replace(
+        '#include <tonemapping_fragment>',
+        `{
+          // Physical Beer-Lambert exponential absorption inside smoked optical glass.
+          // Mapped to stage-local units so non-normalized jersey models match texiao1 parity.
+          float reflDepth = max(0.0, (uReflFloorY - vFxWorldPos.y) * uReflInvScale);
+          float beerFade = exp(-reflDepth * uReflFadeRate) * uReflStrength;
+          vec2 reflLocalXZ = (vFxWorldPos.xz - uReflOrigin) * uReflInvScale;
+          float rimClip = smoothstep(3.16, 2.52, length(reflLocalXZ));
+          float vis = clamp(beerFade * rimClip, 0.0, 1.0);
+          gl_FragColor.rgb = mix(uReflBaseColor, gl_FragColor.rgb, vis);
+        }
+        #include <tonemapping_fragment>`
+      );
+  };
+
   mat.needsUpdate = true;
 }
 
@@ -435,7 +512,7 @@ function createParticleSystems(editColorUniform, completeColorUniform) {
 
 /**
  * 创建 AI 编辑中 / 应用完成特效控制器。
- * @param {string} initialHex 编辑中效果的主题色（默认极光紫）
+ * @param {string} initialHex 编辑中效果的主题色（默认冰蓝色）
  */
 export function createGarmentFxController(initialHex = DEFAULT_ACCENT_HEX) {
   const uniforms = {
@@ -447,7 +524,7 @@ export function createGarmentFxController(initialHex = DEFAULT_ACCENT_HEX) {
     // 完成态"服装轮廓光环"独立包络：扫光衰减后仍能保留一圈柔和的粉紫轮廓光
     uFxCompleteHalo: { value: 0 },
     uFxEditColor: { value: new THREE.Color(initialHex) },
-    uFxCompleteColor: { value: _completeBaseColor.clone().lerp(new THREE.Color(initialHex), COMPLETE_ACCENT_MIX) },
+    uFxCompleteColor: { value: _completeBaseColor.clone().lerp(_completeAccentColor, COMPLETE_ACCENT_MIX) },
     // 服装材质着色器用的世界 Y 归一化范围，需要调用方在模型加载/变化后调用 setYRange() 同步
     uFxYMin: { value: RING_Y_MIN },
     uFxYMax: { value: RING_Y_MAX },
