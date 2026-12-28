@@ -289,6 +289,25 @@ export class World extends EventDispatch {
     this.ground?.setGridScale(scale);
   }
 
+  // ---------------- AI 设计"进行中/已应用"三维特效 ----------------
+  /** @param {'idle'|'editing'|'complete'} mode */
+  setGarmentEffectMode(mode) {
+    this.ground?.setGarmentEffectMode(mode);
+  }
+
+  triggerGarmentCompleteEffect() {
+    this.ground?.triggerGarmentCompleteEffect();
+  }
+
+  setGarmentEffectAccent(hex) {
+    this.ground?.setGarmentEffectAccent(hex);
+  }
+
+  /** @param {'cyan'|'gold'|'violet'|'trim'} accentId */
+  setGarmentEffectAccentPreset(accentId, trimColorHex) {
+    this.ground?.setGarmentEffectAccentPreset(accentId, trimColorHex);
+  }
+
   animation() {
     const animate = () => {
       this.animationFrameId = requestAnimationFrame(animate);
@@ -438,6 +457,8 @@ export class World extends EventDispatch {
             }
             if (!this.resource[model.type].material) {
               this.resource[model.type].material = v.material;
+              // 把 AI 编辑中/完成 特效着色器注入这件服装用到的材质（只需注入一次，按材质对象去重）
+              this.ground?.garmentFx?.patchMaterial(v.material);
             }
             v.material = this.resource[model.type].material;
           }
@@ -614,14 +635,29 @@ export class World extends EventDispatch {
     if (material.map) {
       // material.map.colorSpace = THREE.LinearSRGBColorSpace
     }
+    // 串联而不是覆盖：AI 进行中/完成特效（garmentFx.patchMaterial）会先在这个材质上挂一份
+    // onBeforeCompile / customProgramCacheKey。这个方法会对同一个材质对象反复调用（一件衣服
+    // 的多个 mesh 共用同一个材质对象），所以只在第一次调用时把特效那份 hook 存成稳定引用，
+    // 后面每次都只跟这个稳定引用组合，不能跟"上一次调用本方法时生成的 hook"再嵌套叠加，
+    // 否则会越叠越多，导致 GLSL 变量重复声明报错。
+    if (material.userData.__aiFxOnBeforeCompile === undefined) {
+      material.userData.__aiFxOnBeforeCompile = material.onBeforeCompile || null;
+      material.userData.__aiFxCacheKeyFn = material.customProgramCacheKey || null;
+    }
+    const fxOnBeforeCompile = material.userData.__aiFxOnBeforeCompile;
+    const fxCacheKeyFn = material.userData.__aiFxCacheKeyFn;
     material.customProgramCacheKey = function () {
       const mode = (this.userData && this.userData.shaderUniforms && this.userData.shaderUniforms.uDebugNormalMode)
         ? this.userData.shaderUniforms.uDebugNormalMode.value
         : 0;
-      return (this.name || 'mat') + '_' + (this.normalMap ? 'hasNorm' : 'noNorm') + '_dbg' + mode;
+      const fxKey = fxCacheKeyFn ? fxCacheKeyFn.call(this) : '';
+      return fxKey + '|' + (this.name || 'mat') + '_' + (this.normalMap ? 'hasNorm' : 'noNorm') + '_dbg' + mode;
     };
 
     material.onBeforeCompile = (m) => {
+      // 先跑 AI 特效那份着色器注入（稳定引用，不会被重复叠加执行），再在它处理过的结果上
+      // 继续走这个方法本来的贴图/UV 逻辑
+      fxOnBeforeCompile?.call(material, m);
       m.defines = m.defines || {};
       if (mesh.geometry.attributes.uvUnifiedEditor && editorTexture) {
         m.defines.USE_UNIFIED_EDITOR_UV = '';

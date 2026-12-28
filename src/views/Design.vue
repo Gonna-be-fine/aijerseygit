@@ -967,10 +967,13 @@ watch(isDark, (newVal) => {
 }, { immediate: true });
 
 // 监听衣服主色，自动进行背景色拾取与融合
+// COLOUR_BASE 是旧版手动调色的主色 id；AI 设计返回的是 FRONT_BODY 这种物理区域 id，
+// 没有 COLOUR_BASE 的话就退回用 FRONT_BODY（前衣身）当作"主题色"来源，这样 AI 改完主色后背景也会跟着联动。
 watch(
   () => {
     if (!currentRenderData.value || !currentRenderData.value.colors) return null;
-    const baseColorObj = currentRenderData.value.colors.find(c => c.id === 'COLOUR_BASE');
+    const baseColorObj = currentRenderData.value.colors.find(c => c.id === 'COLOUR_BASE')
+      || currentRenderData.value.colors.find(c => c.id === 'FRONT_BODY');
     return baseColorObj ? baseColorObj.color : null;
   },
   (newBaseColor) => {

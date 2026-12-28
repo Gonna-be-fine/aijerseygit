@@ -55,6 +55,7 @@
         :on-error="handleAIRequestError"
         :quick-actions="chatQuickActions"
         :on-quick-action="openToolByKey"
+        :on-busy-change="(busy) => props.world?.setGarmentEffectMode?.(busy ? 'editing' : 'idle')"
       />
     </div>
 
@@ -1157,6 +1158,8 @@ const applyChatDocument = async (pieceId, document, keepOnTopRegionIds = [], cha
     if (!applied) return false;
     pieceDocuments.value = { ...pieceDocuments.value, [pieceId]: document };
     emit('save-history', `AI 对话修改${pieceLabel(pieceId)}`);
+    // AI 对话里的修改也真正落到了球衣上：播放"应用完成"特效
+    props.world?.triggerGarmentCompleteEffect?.();
     return true;
   } catch (error) {
     console.error('[AI Chat] Failed to apply edited document:', pieceId, error);
@@ -1488,6 +1491,8 @@ const triggerAIGeneration = async () => {
   if (!requireLoginForAI()) return;
 
   isGenerating.value = true;
+  // AI 正在设计这件球衣：开启"进行中"三维扫描特效
+  props.world?.setGarmentEffectMode?.('editing');
   aiDesignResult.value = null;
   aiDesignDocument.value = null;
   conceptResult.value = null;
@@ -1553,6 +1558,8 @@ const triggerAIGeneration = async () => {
   } catch (error) {
     console.error('[AI Design] direct agent generation failed:', error);
     handleAIRequestError(error, 'AI 球衣设计失败，请检查后端日志。');
+    // 失败时关闭扫描特效（成功会在 applyDesignToJersey 里切到"应用完成"特效）
+    props.world?.setGarmentEffectMode?.('idle');
   } finally {
     isGenerating.value = false;
     currentLoadingStep.value = '';
@@ -1682,6 +1689,8 @@ const realizeReferenceImage = async () => {
   if (!requireLoginForAI()) return;
 
   isRealizingReference.value = true;
+  // 同样属于"AI 设计进行中"：仅在真正要把结果应用到球衣的实现模式下开启扫描特效
+  if (!referenceAnalysisOnly.value) props.world?.setGarmentEffectMode?.('editing');
   referenceResult.value = null;
   // Same piece scope as the direct AI design: whole product, or only one piece of a suit.
   const targets = requestPieces.value || productPieceTypes.value;
@@ -1716,6 +1725,8 @@ const realizeReferenceImage = async () => {
 
     if (result?.status === 'analysis_ready') {
       toast.success('视觉解析完成，可展开查看解析和编译结果');
+      // 这种模式不会应用到球衣，关掉可能已开启的扫描特效
+      props.world?.setGarmentEffectMode?.('idle');
       return;
     }
     if (result?.status !== 'design_ready' || (!result?.designDocument && !result?.design?.designDocumentV2)) {
@@ -1743,6 +1754,8 @@ const realizeReferenceImage = async () => {
   } catch (error) {
     console.error('[AI Reference] realization failed:', error);
     handleAIRequestError(error, '按参考图还原失败，请检查后端日志。');
+    // 失败时关闭扫描特效（成功会在 applyDesignToJersey 里切到"应用完成"特效）
+    props.world?.setGarmentEffectMode?.('idle');
   } finally {
     isRealizingReference.value = false;
     currentLoadingStep.value = '';
@@ -2215,6 +2228,8 @@ const applyDesignToJersey = async () => {
     toast.warning(`${pieceLabel(primaryPiece)}已应用，但后端未能生成${pieceLabel(pieceId)}：${error}`);
   }
   emit('save-history', '应用 AI 设计方案');
+  // 设计已经真正应用到球衣：播放一次性的"应用完成"三维特效（会自动结束掉"进行中"扫描态）
+  props.world?.triggerGarmentCompleteEffect?.();
 
   toast.success('🎉 AI 专属设计已应用至样衣！');
 };

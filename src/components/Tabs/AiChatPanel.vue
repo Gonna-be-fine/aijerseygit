@@ -337,6 +337,8 @@ const props = defineProps({
   quickActions: { type: Array, default: () => [] },
   /** (key) => void: called when the customer taps a quick action. */
   onQuickAction: { type: Function, default: () => {} },
+  /** (busy: boolean) => void: called whenever an AI request to this chat is in flight. */
+  onBusyChange: { type: Function, default: () => {} },
 });
 
 const costs = { edit: 2, image: 8, design: 8 };
@@ -347,6 +349,9 @@ const MAX_TAGS = 8;
 const messages = ref([]);
 const input = ref('');
 const isSending = ref(false);
+// 任意一轮 AI 对话请求在途时，通知外层开启/关闭"进行中"三维扫描特效
+// （真正应用到球衣由 applyDocument 自己触发"应用完成"特效，这里只管开始/结束状态）
+watch(isSending, (busy) => props.onBusyChange(busy));
 const activePiece = ref(props.pieces[0]?.id || 'jersey');
 const scrollBox = ref(null);
 const fileInput = ref(null);

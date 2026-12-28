@@ -10,6 +10,7 @@ import {
   createSmokedGlassBaseTexture,
   createContactShadowTexture,
 } from './studio/textures.js';
+import { createGarmentFxController, resolveEffectAccentHex } from './studio/garmentEffects.js';
 
 /**
  * 影棚背景与地面（1:1 移植自 texiao/src/three/studioScene.ts）
@@ -291,6 +292,20 @@ export class Ground {
     this.overlayGroup = new THREE.Group();
     this.overlayGroup.name = 'studioStageOverlay';
     this.stageGroup.add(this.overlayGroup);
+    // AI 设计"进行中/已应用"三维特效（1:1 移植自 texiao garmentEffects）：
+    // 挂在 overlayGroup 下，自动继承 stageGroup 按服装高度算出来的缩放与定位，不用额外换算。
+    this.garmentFx = createGarmentFxController();
+    this.overlayGroup.add(this.garmentFx.group);
+    this._modelBaseScale = null;
+    // 预热编译：扫描环/粒子/地面涟漪这几个着色器平时都是 visible=false，WebGL 真正编译它们的
+    // 时机是"第一次被设为可见并渲染"——如果这个时机恰好是用户第一次触发"应用完成"，
+    // 就会卡一下。这里提前把它们设为可见（透明度 uniform 还是 0，肉眼看不出来）并跑一次
+    // renderer.compile()，把编译开销提前到初始化阶段，而不是用户第一次触发的时候。
+    if (renderer) {
+      this.garmentFx.warmupVisibility();
+      renderer.compile(this.stageScene, world.camera);
+      this.garmentFx.endWarmup();
+    }
 
     // ---------------- PMREM Studio Environment (texiao scene.environment parity) ----------------
     if (renderer) {
@@ -582,6 +597,13 @@ export class Ground {
     const center = box.getCenter(new THREE.Vector3());
     const height = Math.max(size.y, 0.01);
     const scale = height / STUDIO_REFERENCE_HEIGHT;
+
+    // 同步 AI 特效着色器的世界 Y 归一化范围：服装材质上的扫描/完成扫光效果按这件服装
+    // 实际的包围盒上下沿铺满，而不是 texiao 写死的参考模型高度。
+    this.garmentFx?.setYRange(box.min.y, box.max.y);
+    if (!this._modelBaseScale) {
+      this._modelBaseScale = modelGroup.scale.clone();
+    }
 
     this.scale = scale;
     this.floorY = box.min.y - STUDIO_HEM_OFFSET * scale;
@@ -952,6 +974,27 @@ export class Ground {
     this.applyFloorType(type);
   }
 
+  // ---------------- AI 设计"进行中/已应用"特效 ----------------
+  setGarmentEffectMode(mode) {
+    this.garmentFx?.setMode(mode);
+  }
+
+  triggerGarmentCompleteEffect() {
+    this.garmentFx?.triggerComplete();
+  }
+
+  setGarmentEffectAccent(hex) {
+    this.garmentFx?.setAccentColor(hex);
+  }
+
+  /**
+   * 按 texiao 的 4 个光效色调预设 id（cyan/gold/violet/trim）设置特效颜色；
+   * 'trim' 需要调用方传入当前服装滚边色 trimColorHex。
+   */
+  setGarmentEffectAccentPreset(accentId, trimColorHex) {
+    this.garmentFx?.setAccentColor(resolveEffectAccentHex(accentId, trimColorHex));
+  }
+
   setGridScale() {
     // 旧版网格地面参数，新影棚地面无需处理
   }
@@ -962,6 +1005,22 @@ export class Ground {
 
   update(delta = 0) {
     this.elapsedTime += delta;
+    // 推进 AI 编辑中/完成 特效，并把轻微的悬浮/定格缩放应用到服装本体上
+    // （倒影会通过已有的 syncReflection 自动跟随，因为它每帧都读服装网格的最新世界矩阵）。
+    if (this.garmentFx) {
+      const fx = this.garmentFx.update(delta, this.elapsedTime);
+      const modelGroup = this.world?.modelGroup;
+      if (modelGroup) {
+        if (!this._modelBaseScale) {
+          this._modelBaseScale = modelGroup.scale.clone();
+        }
+        modelGroup.position.y = fx.liftY;
+        modelGroup.scale.copy(this._modelBaseScale).multiplyScalar(fx.scale);
+      }
+      if (fx.completedJustNow) {
+        this.world?.fire?.('ai_fx_complete_finished');
+      }
+    }
     this.syncReflection();
   }
 
@@ -970,6 +1029,7 @@ export class Ground {
     if (this.group && scene) {
       scene.remove(this.group);
     }
+    this.garmentFx?.dispose();
     if (this.hemiLight && scene) {
       scene.remove(this.hemiLight);
     }
